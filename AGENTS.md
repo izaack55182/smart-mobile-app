@@ -25,7 +25,7 @@ Run lint and typecheck before declaring any task done.
 
 ## Navigation & Routing
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
+- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code outside `src/app/`.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
@@ -39,3 +39,30 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Estructura de carpetas (espejo de la web `smart-mobile`)
+
+```
+src/
+├── app/            SOLO rutas (Expo Router). Cada archivo importa una pantalla de features/* y la exporta. Sin logica.
+├── features/<dominio>/   auth, home, catalog, sales, inventory, returns, reports
+│   ├── components/ pantallas y componentes del dominio
+│   ├── api.ts      llamadas a la API del dominio (usan lib/api.ts)
+│   ├── db.ts / sync.ts / queue.ts   SQLite, sincronizacion, cola offline (si aplica)
+│   └── types.ts, schemas.ts, constants.ts
+├── components/ui/  componentes base compartidos (Button, Input...) con NativeWind
+├── lib/            cliente HTTP, helpers (centavos -> $)
+├── config/         env.ts (URL de la API)
+└── constants/      permissions.ts y otras constantes globales
+```
+
+- Los nombres de dominio coinciden con la web (`sales`, `inventory`, `product`).
+- Lo que usan varias features va a `components/ui` o `lib`; nunca importar de una feature a otra sus componentes internos.
+- Imports con alias `@/` (= `src/`).
+
+## Estilos
+
+- NativeWind 4.2.7 (Tailwind 3). Usar `className`; evitar `StyleSheet` salvo casos puntuales.
+- Colores del tema (`background`, `foreground`, `muted`, `border`, `primary`, `destructive`) en `tailwind.config.js`. No hardcodear hex en pantallas.
+- Estilo global en `global.css`, importado una vez en `src/app/_layout.tsx`.
+- Dinero siempre en centavos; formatear solo al mostrar.

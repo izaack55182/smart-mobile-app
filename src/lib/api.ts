@@ -1,5 +1,4 @@
-// Cliente HTTP de la API movil (docs/mobile-api.md en el repo del servidor).
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://smart-mobile.claux.dev/api/v1';
+import { API_URL as BASE_URL } from '@/config/env';
 
 export type ApiUser = { id: number; name: string; username: string };
 

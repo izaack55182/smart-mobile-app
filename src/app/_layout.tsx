@@ -1,7 +1,8 @@
+import '../../global.css';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
-import { SessionProvider, useSession } from '@/auth/session';
+import { SessionProvider, useSession } from '@/features/auth/session';
 
 function Routes() {
   const { status } = useSession();
