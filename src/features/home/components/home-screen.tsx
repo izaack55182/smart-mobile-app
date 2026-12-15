@@ -16,7 +16,7 @@ export function HomeScreen() {
   const { user, permissions, can, signOut } = useSession();
   return (
     <SafeAreaView className="flex-1 bg-background p-5">
-      <ScrollView contentContainerClassName="gap-3">
+      <ScrollView contentContainerClassName="gap-3 pb-28">
         <Text className="mb-2 text-2xl font-bold text-foreground">Hola, {user?.name ?? 'usuario'}</Text>
         {FEATURES.filter((f) => can(f.permission)).map((f) => (
           <View key={f.label} className="flex-row justify-between rounded-xl border border-border p-4">

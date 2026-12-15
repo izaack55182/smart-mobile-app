@@ -16,10 +16,10 @@ function Routes() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={status === 'signedIn'}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="(app)" />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
-        <Stack.Screen name="login" />
+        <Stack.Screen name="(auth)" />
       </Stack.Protected>
     </Stack>
   );

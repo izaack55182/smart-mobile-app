@@ -44,7 +44,9 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ```
 src/
-├── app/            SOLO rutas (Expo Router). Cada archivo importa una pantalla de features/* y la exporta. Sin logica.
+├── app/            SOLO rutas (Expo Router), en grupos (app)/ y (auth)/. Cada archivo importa una pantalla de features/* y la exporta. Sin logica.
+├── layout/         equivalente a routes/layout de la web: layout-app.tsx (dock inferior), layout-auth.tsx,
+│                   components/app-dock.tsx y nav-items.ts (items del dock con su permiso)
 ├── features/<dominio>/   auth, home, catalog, sales, inventory, returns, reports
 │   ├── components/ pantallas y componentes del dominio
 │   ├── api.ts      llamadas a la API del dominio (usan lib/api.ts)
@@ -56,6 +58,7 @@ src/
 └── constants/      permissions.ts y otras constantes globales
 ```
 
+- Para agregar una pestaña al dock: crear el archivo en `src/app/(app)/`, y sumarla en `layout/nav-items.ts` con su permiso.
 - Los nombres de dominio coinciden con la web (`sales`, `inventory`, `product`).
 - Lo que usan varias features va a `components/ui` o `lib`; nunca importar de una feature a otra sus componentes internos.
 - Imports con alias `@/` (= `src/`).
