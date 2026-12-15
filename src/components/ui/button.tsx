@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, type PressableProps, Text } from 'react-native';
+import { ActivityIndicator, Pressable, type PressableProps } from 'react-native';
+import { Text } from '@/components/ui/text';
 
 type Props = Omit<PressableProps, 'children'> & {
   label: string;
@@ -19,7 +20,7 @@ export function Button({ label, variant = 'primary', loading, disabled, classNam
       {loading ? (
         <ActivityIndicator color={isPrimary ? '#fff' : '#111'} />
       ) : (
-        <Text className={`text-base font-semibold ${isPrimary ? 'text-primary-foreground' : 'text-primary'}`}>
+        <Text className={`text-base font-inter-semibold ${isPrimary ? 'text-primary-foreground' : 'text-primary'}`}>
           {label}
         </Text>
       )}

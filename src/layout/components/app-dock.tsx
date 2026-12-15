@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { useSession } from '@/features/auth/session';
 import { NAV_ITEMS } from '@/layout/nav-items';
 
@@ -31,7 +32,7 @@ export function AppDock({ state, navigateToTab, insets }: BottomTabBarProps) {
               className={`min-w-16 items-center rounded-2xl px-3 py-1.5 ${focused ? 'bg-primary' : ''}`}
             >
               <Ionicons name={focused ? item.iconActive : item.icon} size={22} color={focused ? '#fff' : '#6b7280'} />
-              <Text className={`mt-0.5 text-[11px] font-medium ${focused ? 'text-primary-foreground' : 'text-muted'}`}>
+              <Text className={`mt-0.5 text-[11px] font-inter-medium ${focused ? 'text-primary-foreground' : 'text-muted-foreground'}`}>
                 {item.label}
               </Text>
             </Pressable>

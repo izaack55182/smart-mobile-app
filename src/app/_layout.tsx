@@ -1,18 +1,24 @@
-import '../../global.css';
+import '@/styles/global.css';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View } from 'react-native';
+import { FONTS } from '@/config/fonts';
 import { SessionProvider, useSession } from '@/features/auth/session';
+
+SplashScreen.preventAutoHideAsync();
 
 function Routes() {
   const { status } = useSession();
-  if (status === 'loading') {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center' }}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
-  }
+  const [fontsLoaded, fontError] = useFonts(FONTS);
+  const ready = status !== 'loading' && (fontsLoaded || !!fontError);
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync();
+  }, [ready]);
+
+  if (!ready) return null;
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={status === 'signedIn'}>

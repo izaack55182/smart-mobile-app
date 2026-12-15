@@ -54,7 +54,8 @@ src/
 │   └── types.ts, schemas.ts, constants.ts
 ├── components/ui/  componentes base compartidos (Button, Input...) con NativeWind
 ├── lib/            cliente HTTP, helpers (centavos -> $)
-├── config/         env.ts (URL de la API)
+├── config/         env.ts (URL de la API), fonts.ts
+├── styles/         global.css (tokens de tema + Tailwind)
 └── constants/      permissions.ts y otras constantes globales
 ```
 
@@ -66,6 +67,11 @@ src/
 ## Estilos
 
 - NativeWind 4.2.7 (Tailwind 3). Usar `className`; evitar `StyleSheet` salvo casos puntuales.
-- Colores del tema (`background`, `foreground`, `muted`, `border`, `primary`, `destructive`) en `tailwind.config.js`. No hardcodear hex en pantallas.
-- Estilo global en `global.css`, importado una vez en `src/app/_layout.tsx`.
+- Tokens de color en `src/styles/global.css` (variables CSS en canales RGB, mismos valores que la web, con modo oscuro
+  por `prefers-color-scheme`). `tailwind.config.js` los expone como `bg-primary`, `text-muted-foreground`, `border-border`, etc.
+  Para cambiar la paleta se edita `global.css`. No hardcodear hex en pantallas.
+- Radio base 6px (`rounded-lg`) y escala de texto `text-h1..h4`, `text-body-*` (en px) copiadas de la web.
+- Fuente Inter vía `@expo-google-fonts/inter`, cargada en `src/app/_layout.tsx` (`src/config/fonts.ts`). En React Native el
+  peso NO sale de `font-bold`: usar `font-inter`, `font-inter-medium`, `font-inter-semibold`, `font-inter-bold`.
+- Usar `Text` de `@/components/ui/text` (no el de react-native): aplica Inter y color de tema por defecto.
 - Dinero siempre en centavos; formatear solo al mostrar.

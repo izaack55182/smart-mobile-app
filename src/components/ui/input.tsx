@@ -4,7 +4,7 @@ export function Input({ className, ...rest }: TextInputProps & { className?: str
   return (
     <TextInput
       placeholderTextColor="#9ca3af"
-      className={`rounded-lg border border-border p-3 text-base text-foreground ${className ?? ''}`}
+      className={`rounded-lg border border-input p-3 font-inter text-base text-foreground ${className ?? ''}`}
       {...rest}
     />
   );

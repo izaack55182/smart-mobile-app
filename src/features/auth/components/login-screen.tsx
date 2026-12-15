@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform } from 'react-native';
+import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useSession } from '@/features/auth/session';
@@ -29,7 +30,7 @@ export function LoginScreen() {
       className="flex-1 justify-center gap-3 bg-background p-6"
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <Text className="mb-3 text-center text-3xl font-bold text-foreground">Smart Mobile</Text>
+      <Text className="mb-3 text-center text-3xl font-inter-bold text-foreground">Smart Mobile</Text>
       <Input placeholder="Usuario" autoCapitalize="none" autoCorrect={false} value={username} onChangeText={setUsername} />
       <Input placeholder="Contraseña" secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={submit} />
       {error && <Text className="text-destructive">{error}</Text>}
