@@ -1,0 +1,66 @@
+// Cliente HTTP de la API movil (docs/mobile-api.md en el repo del servidor).
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'https://smart-mobile.claux.dev/api/v1';
+
+export type ApiUser = { id: number; name: string; username: string };
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public details?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
+let token: string | null = null;
+let onUnauthorized: (() => void) | null = null;
+
+export const setToken = (t: string | null) => {
+  token = t;
+};
+export const setUnauthorizedHandler = (fn: (() => void) | null) => {
+  onUnauthorized = fn;
+};
+
+export async function api<T>(
+  path: string,
+  opts: { method?: string; body?: unknown; idempotencyKey?: string } = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, {
+      method: opts.method ?? 'GET',
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'network_error', 'Sin conexión con el servidor.');
+  }
+
+  // El limite de peticiones (429) responde texto plano, no JSON.
+  if (res.status === 429) {
+    throw new ApiError(429, 'rate_limited', 'Demasiados intentos. Espera un momento.');
+  }
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = data?.error;
+    const err = new ApiError(
+      res.status,
+      e?.code ?? 'unknown',
+      e?.message ?? 'Error inesperado.',
+      e?.details,
+    );
+    // Token vencido/revocado: cerrar sesion local (no aplica al login fallido).
+    if (err.code === 'unauthorized') onUnauthorized?.();
+    throw err;
+  }
+  return data as T;
+}
