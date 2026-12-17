@@ -73,8 +73,17 @@ export function SettingsScreen() {
   const connected = online && !offline;
   const initial = (user?.name ?? '?').trim().charAt(0).toUpperCase();
 
-  // Abre la ficha de la app en Google Play: ahí aparece «Actualizar» si hay una versión nueva.
+  // Con distribución por APK (sin Play Store) se abre el enlace de descarga del APK más reciente; si no hay enlace, la ficha de Google Play.
   const openPlayStore = async () => {
+    const downloadUrl = process.env.EXPO_PUBLIC_UPDATE_URL;
+    if (downloadUrl) {
+      try {
+        await Linking.openURL(downloadUrl);
+      } catch {
+        feedback.error({ title: 'No se pudo abrir el enlace', description: 'Inténtalo de nuevo o pide el APK más reciente.' });
+      }
+      return;
+    }
     const pkg = Constants.expoConfig?.android?.package;
     if (!pkg) {
       feedback.error({ title: 'No disponible', description: 'Esta versión no tiene configurado su identificador de Google Play.' });
@@ -168,7 +177,7 @@ export function SettingsScreen() {
             <Row
               icon="logo-google-playstore"
               label="Actualizar app"
-              hint={`Buscar en Google Play · versión ${Constants.expoConfig?.version ?? '—'}`}
+              hint={`${process.env.EXPO_PUBLIC_UPDATE_URL ? 'Descargar la última versión' : 'Buscar en Google Play'} · versión ${Constants.expoConfig?.version ?? '—'}`}
               onPress={() => void openPlayStore()}
               last
             />
