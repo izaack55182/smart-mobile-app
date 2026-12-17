@@ -15,6 +15,8 @@ module.exports = {
         muted: { DEFAULT: token('muted'), foreground: token('muted-foreground') },
         accent: { DEFAULT: token('accent'), foreground: token('accent-foreground') },
         destructive: { DEFAULT: token('destructive'), foreground: token('destructive-foreground') },
+        popover: { DEFAULT: token('popover'), foreground: token('popover-foreground') },
+        ring: token('ring'),
         border: token('border'),
         input: token('input'),
       },
@@ -42,5 +44,5 @@ module.exports = {
       },
     },
   },
-  plugins: [],
+  plugins: [require('tailwindcss-animate')],
 };

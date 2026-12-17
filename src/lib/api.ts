@@ -19,6 +19,11 @@ let onUnauthorized: (() => void) | null = null;
 export const setToken = (t: string | null) => {
   token = t;
 };
+let onForbidden: (() => void) | null = null;
+/** Se invoca cuando el servidor responde 403: los permisos del usuario pudieron cambiar. */
+export const setForbiddenHandler = (fn: (() => void) | null) => {
+  onForbidden = fn;
+};
 export const setUnauthorizedHandler = (fn: (() => void) | null) => {
   onUnauthorized = fn;
 };
@@ -59,6 +64,7 @@ export async function api<T>(
     );
     // Token vencido/revocado: cerrar sesion local (no aplica al login fallido).
     if (err.code === 'unauthorized') onUnauthorized?.();
+    if (err.status === 403 && path !== '/me') onForbidden?.();
     throw err;
   }
   return data as T;
