@@ -1,28 +1,41 @@
-import { ActivityIndicator, Pressable, type PressableProps } from 'react-native';
+import type { ReactNode } from 'react';
+import { ActivityIndicator, Pressable, View, type PressableProps } from 'react-native';
 import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 
-type Props = Omit<PressableProps, 'children'> & {
+export type ButtonProps = Omit<PressableProps, 'children'> & {
   label: string;
-  variant?: 'primary' | 'outline';
+  variant?: 'primary' | 'outline' | 'destructive';
+  /** Reemplaza la etiqueta por un spinner. */
   loading?: boolean;
+  /** Contenido a la derecha de la etiqueta (p. ej. un spinner o un icono). */
+  trailing?: ReactNode;
+  className?: string;
 };
 
-export function Button({ label, variant = 'primary', loading, disabled, className, ...rest }: Props & { className?: string }) {
-  const isPrimary = variant === 'primary';
+export function Button({ label, variant = 'primary', loading, trailing, disabled, className, ...rest }: ButtonProps) {
+  const isPrimary = variant !== 'outline';
+  const inactive = disabled || loading;
   return (
     <Pressable
-      disabled={disabled || loading}
-      className={`items-center rounded-lg p-3.5 active:opacity-80 ${
-        isPrimary ? 'bg-primary' : 'border border-primary'
-      } ${disabled || loading ? 'opacity-60' : ''} ${className ?? ''}`}
+      disabled={inactive}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!inactive, busy: !!loading }}
+      className={cn(
+        'h-14 items-center justify-center rounded-full px-5 active:opacity-80',
+        variant === 'destructive' ? 'bg-destructive' : isPrimary ? 'bg-primary' : 'border border-primary',
+        inactive && 'opacity-60',
+        className
+      )}
       {...rest}
     >
       {loading ? (
         <ActivityIndicator color={isPrimary ? '#fff' : '#111'} />
       ) : (
-        <Text className={`text-base font-inter-semibold ${isPrimary ? 'text-primary-foreground' : 'text-primary'}`}>
-          {label}
-        </Text>
+        <View className="flex-row items-center gap-2">
+          <Text className={cn('text-base font-inter-semibold', variant === 'destructive' ? 'text-destructive-foreground' : isPrimary ? 'text-primary-foreground' : 'text-primary')}>{label}</Text>
+          {trailing}
+        </View>
       )}
     </Pressable>
   );

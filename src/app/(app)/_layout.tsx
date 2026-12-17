@@ -1,3 +1,3 @@
-import { LayoutApp } from '@/layout/layout-app';
+import { LayoutApp } from "@/routes/layout/layout-app";
 
 export default LayoutApp;
