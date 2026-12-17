@@ -4,6 +4,10 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import { PortalHost } from '@rn-primitives/portal';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '@/lib/query-client';
+import { FeedbackProvider } from '@/components/feedback/feedback-provider';
 import { FONTS } from '@/config/fonts';
 import { SessionProvider, useSession } from '@/features/auth/session';
 
@@ -18,11 +22,29 @@ function Routes() {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
+  // Al cerrar sesión, descartar los datos en caché del usuario anterior.
+  useEffect(() => {
+    if (status === 'signedOut') queryClient.clear();
+  }, [status]);
+
   if (!ready) return null;
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={status === 'signedIn'}>
         <Stack.Screen name="(app)" />
+        <Stack.Screen name="sale/[id]" />
+        <Stack.Screen name="report" />
+        <Stack.Screen name="reports" />
+        <Stack.Screen name="reports-period" />
+        <Stack.Screen name="cash" />
+        <Stack.Screen name="cash-session/[id]" />
+        <Stack.Screen name="stock-entry" />
+        <Stack.Screen name="variant-new" />
+        <Stack.Screen name="variant-find" />
+        <Stack.Screen name="variant/[id]" />
+        <Stack.Screen name="pending-sales" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="return/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={status === 'signedOut'}>
         <Stack.Screen name="(auth)" />
@@ -33,9 +55,14 @@ function Routes() {
 
 export default function RootLayout() {
   return (
-    <SessionProvider>
-      <StatusBar style="auto" />
-      <Routes />
-    </SessionProvider>
+    <QueryClientProvider client={queryClient}>
+      <SessionProvider>
+        <FeedbackProvider>
+          <StatusBar style="auto" />
+          <Routes />
+          <PortalHost />
+        </FeedbackProvider>
+      </SessionProvider>
+    </QueryClientProvider>
   );
 }
