@@ -45,7 +45,7 @@ export function LoginScreen() {
     <SafeAreaView className="flex-1 bg-background">
       <KeyboardAvoidingView
         className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <ScrollView
           contentContainerClassName="flex-grow justify-center px-6 pb-10"

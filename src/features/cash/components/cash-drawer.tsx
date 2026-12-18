@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -76,7 +76,7 @@ function Form({ mode, onClose, expectedCents }: { mode: CashMode; onClose: () =>
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerClassName="gap-4">
         <View className="items-center gap-2">
           <View className={`size-14 items-center justify-center rounded-full ${meta.iconBg}`}>
@@ -130,6 +130,6 @@ function Form({ mode, onClose, expectedCents }: { mode: CashMode; onClose: () =>
           <Button label="Volver" variant="outline" disabled={busy} onPress={onClose} />
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </>
   );
 }

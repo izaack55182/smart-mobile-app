@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -154,7 +154,7 @@ export function NewVariantScreen() {
             <Text className="text-body-sm text-muted-foreground" numberOfLines={1}>{product.categoryName} · {product.name}</Text>
           </View>
         </View>
-        <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView className="flex-1" behavior={'padding'}>
           <ScrollView contentContainerClassName="gap-3 px-5 pb-10" keyboardShouldPersistTaps="handled">
             {canUpload ? <PhotoField uri={photo?.uri ?? null} onPick={pickPhoto} onRemove={removePhoto} disabled={submitting} /> : null}
             <Input placeholder="Nombre del producto *" value={name} onChangeText={edit(setName)} maxLength={120} />

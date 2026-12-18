@@ -3,6 +3,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { Appearance } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { PortalHost } from '@rn-primitives/portal';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -12,6 +13,8 @@ import { FONTS } from '@/config/fonts';
 import { SessionProvider, useSession } from '@/features/auth/session';
 
 SplashScreen.preventAutoHideAsync();
+// La app está diseñada solo en modo claro: se ignora el tema oscuro del teléfono.
+Appearance.setColorScheme('light');
 
 function Routes() {
   const { status } = useSession();
@@ -58,7 +61,7 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <SessionProvider>
         <FeedbackProvider>
-          <StatusBar style="auto" />
+          <StatusBar style="dark" />
           <Routes />
           <PortalHost />
         </FeedbackProvider>

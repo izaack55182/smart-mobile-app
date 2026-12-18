@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Badge } from '@/components/ui/badge';
@@ -87,7 +87,7 @@ function CancelDrawer({ open, onClose, data }: { open: boolean; onClose: () => v
 
   return (
     <Drawer open={open} onClose={onClose} dismissible={!busy}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerClassName="gap-4">
           <View className="items-center gap-2">
             <View className="size-14 items-center justify-center rounded-full bg-red-100">
@@ -139,7 +139,7 @@ function CancelDrawer({ open, onClose, data }: { open: boolean; onClose: () => v
             <Button label="Volver" variant="outline" disabled={busy} onPress={onClose} />
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </>
     </Drawer>
   );
 }
