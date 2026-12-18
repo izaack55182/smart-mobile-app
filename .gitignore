@@ -42,3 +42,8 @@ yarn-error.*
 
 # Variables locales
 .env
+
+# Credenciales de firma de Android (secretos)
+credentials.json
+credentials/
+*.keystore
