@@ -8,6 +8,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useSession } from '@/features/auth/session';
+import { refreshCatalog } from '@/features/catalog/sync/refresh-catalog';
 import { useCash } from '@/features/cash/hooks';
 import { useCloseout } from '@/features/sales/hooks/use-closeout';
 import { useSalesReport } from '@/features/sales/hooks/use-sales';
@@ -78,11 +79,16 @@ export function HomeScreen() {
   const { user, can, refreshProfile } = useSession();
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
-  // Jalar hacia abajo: permisos vigentes (GET /me) y datos de la pantalla (resumen de hoy).
+  // Jalar hacia abajo: permisos vigentes (GET /me), datos de la pantalla (resumen de hoy) y catálogo local (stock).
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refreshProfile(), queryClient.invalidateQueries({ queryKey: ['sales'] }), queryClient.invalidateQueries({ queryKey: ['cash'] })]);
+      await Promise.all([
+        refreshProfile(),
+        queryClient.invalidateQueries({ queryKey: ['sales'] }),
+        queryClient.invalidateQueries({ queryKey: ['cash'] }),
+        refreshCatalog().catch(() => {}), // sin conexión: se queda con el catálogo local
+      ]);
     } finally {
       setRefreshing(false);
     }
