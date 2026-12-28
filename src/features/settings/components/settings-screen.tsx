@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { Text } from '@/components/ui/text';
 import { useFeedback } from '@/components/feedback/feedback-provider';
 import { useSession } from '@/features/auth/session';
@@ -210,7 +211,14 @@ export function SettingsScreen() {
         </Section>
 
         <Section title="Acerca de">
-          <Row icon="information-circle-outline" label="Versión" value={Constants.expoConfig?.version ?? '—'} last />
+          <Row icon="information-circle-outline" label="Versión" value={Constants.expoConfig?.version ?? '—'} />
+          <Row
+            icon="cloud-download-outline"
+            label="Actualización"
+            hint={Updates.channel ? `Canal ${Updates.channel}` : undefined}
+            value={Updates.isEmbeddedLaunch ? 'De fábrica' : `Recibida · ${(Updates.updateId ?? '').slice(0, 8)}`}
+            last
+          />
         </Section>
 
         <Section title="Sesión">
