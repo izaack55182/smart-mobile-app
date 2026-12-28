@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -195,6 +195,7 @@ export function SalesHistoryScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
       <View className="gap-3 px-5 pb-3 pt-2">
         <ScreenHeader title="Ventas" right={<Pressable
             onPress={() => router.push('/report')}
@@ -232,6 +233,7 @@ export function SalesHistoryScreen() {
         />
       </View>
       {tab === 'sales' ? <SalesList search={debounced} /> : <ReturnsList search={debounced} />}
+    </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

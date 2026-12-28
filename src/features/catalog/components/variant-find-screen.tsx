@@ -1,18 +1,16 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Vibration, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Badge } from '@/components/ui/badge';
 import { BarcodeScanner } from '@/components/ui/barcode-scanner';
 import { Input } from '@/components/ui/input';
-import { ProductImage } from '@/components/ui/product-image';
 import { Text } from '@/components/ui/text';
 import { useDebounced } from '@/hooks/use-debounced';
-import { formatCents } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { findLocalByCode } from '../db/catalog-store';
 import { useCatalog } from '../hooks/use-catalog';
+import { ProductRow } from '@/components/ui/product-row';
 import { UnknownCodeCard } from './unknown-code-card';
 import type { CatalogItem } from '../types';
 
@@ -51,6 +49,7 @@ export function VariantFindScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
       <View className="gap-3 px-5 py-3">
         <View className="flex-row items-center gap-3">
           <Pressable
@@ -91,24 +90,14 @@ export function VariantFindScreen() {
             <Text className="text-center text-body-sm text-muted-foreground">Escribe el nombre o escanea el código del producto que quieres editar.</Text>
           </View>
         ) : found.length ? (
-          found.map((c) => (
-            <Pressable key={c.id} onPress={() => open(c)} accessibilityRole="button" className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80">
-              <ProductImage uri={c.imageUrl} size={48} />
-              <View className="flex-1 gap-1">
-                <Text className="text-body-md font-inter-bold text-foreground" numberOfLines={1}>{c.productName}</Text>
-                <Text className="text-body-xs text-muted-foreground" numberOfLines={1}>{[c.variantName, c.sku].filter(Boolean).join(' · ')}</Text>
-                {c.status !== 'active' ? <Badge label={c.status === 'draft' ? 'Borrador' : 'Archivada'} tone="warning" /> : null}
-              </View>
-              <Text className="text-body-md font-inter-bold text-foreground">{formatCents(c.priceCents)}</Text>
-              <Ionicons name="chevron-forward" size={18} color="#717171" />
-            </Pressable>
-          ))
+          found.map((c) => <ProductRow key={c.id} item={c} onPress={() => open(c)} />)
         ) : results.isPending ? (
           <ActivityIndicator className="mt-10" />
         ) : (
           <Text className="mt-10 text-center text-body-sm text-muted-foreground">Sin resultados para “{term}”.</Text>
         )}
       </ScrollView>
+    </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

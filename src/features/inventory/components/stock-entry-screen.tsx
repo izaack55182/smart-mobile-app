@@ -1,20 +1,27 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, usePreventRemove } from 'expo-router';
 import { BarcodeScanner } from '@/components/ui/barcode-scanner';
 import { Chip } from '@/components/ui/chip';
 import { Input } from '@/components/ui/input';
 import { ProductImage } from '@/components/ui/product-image';
+import { ProductRow } from '@/components/ui/product-row';
 import { StatusButton } from '@/components/ui/status-button';
 import { Text } from '@/components/ui/text';
 import { ErrorList } from '@/components/form-field/error-list';
 import { UnknownCodeCard } from '@/features/catalog/components/unknown-code-card';
+import { findLocalByCode, searchLocalCatalog } from '@/features/catalog/db/catalog-store';
+import { useCatalog } from '@/features/catalog/hooks/use-catalog';
+import type { CatalogItem } from '@/features/catalog/types';
 import { useFeedback } from '@/components/feedback/feedback-provider';
+import { useDebounced } from '@/hooks/use-debounced';
 import { cn } from '@/lib/utils';
 import { MANUAL_MOVEMENT_OPTIONS } from '../constants';
 import { type EntryLine, useStockEntry } from '../hooks/use-stock-entry';
+
+const MAX_RESULTS = 20;
 
 function StepButton({ icon, onPress, label }: { icon: 'add' | 'remove'; onPress: () => void; label: string }) {
   return (
@@ -30,8 +37,8 @@ function LineRow({ line, onChange, onRemove }: { line: EntryLine; onChange: (del
       <View className="flex-row items-center gap-3">
         <ProductImage uri={line.imageUrl} size={52} />
         <View className="flex-1">
-          <Text className="text-body-md font-inter-semibold text-foreground" numberOfLines={2}>{line.productName}</Text>
-          <Text className="text-body-sm text-muted-foreground" numberOfLines={1}>{line.variantName}</Text>
+          <Text className="text-body-md font-inter-semibold text-foreground" numberOfLines={2}>{line.variantName || line.productName}</Text>
+          <Text className="text-body-sm text-muted-foreground" numberOfLines={1}>{line.productName}</Text>
           <Text className="text-body-xs text-muted-foreground">Stock actual: {line.stockQuantity}{line.sku ? ` · ${line.sku}` : ''}</Text>
         </View>
         {line.status === 'ok' ? (
@@ -75,7 +82,39 @@ export function StockEntryScreen() {
     }
     clearResult();
   }, [result, clearResult, feedback]);
-  const [manual, setManual] = useState('');
+  // Salir con productos sin registrar pide confirmación (flecha, botón o gesto de atrás).
+  const [leave, setLeave] = useState<(() => void) | null>(null);
+  usePreventRemove(entry.pendingCount > 0 && !leave, ({ repeat }) => {
+    void feedback
+      .confirm({ title: '¿Salir sin registrar?', description: 'Se perderá la lista de productos.', confirmLabel: 'Salir', destructive: true })
+      .then((ok) => ok && setLeave(() => repeat));
+  });
+  useEffect(() => {
+    leave?.();
+  }, [leave]);
+
+  const [search, setSearch] = useState('');
+  const term = useDebounced(search.trim(), 250);
+  const results = useCatalog({ search: term || undefined });
+  const found = term && search.trim() ? (results.data?.pages.flatMap((p) => p.items) ?? []).slice(0, MAX_RESULTS) : [];
+
+  const pick = (item: CatalogItem) => {
+    entry.addItem(item);
+    setSearch('');
+    Keyboard.dismiss();
+  };
+
+  // Un código o SKU exacto se agrega directo; un nombre deja la lista para elegir el producto.
+  const submitSearch = async () => {
+    const value = search.trim();
+    if (!value) return;
+    if (!(await findLocalByCode(value)) && (await searchLocalCatalog({ search: value })).items.length) {
+      Keyboard.dismiss();
+      return;
+    }
+    setSearch('');
+    void entry.addCode(value);
+  };
   const totalPieces = entry.lines.reduce((n, l) => n + l.quantity, 0);
 
   return (
@@ -90,7 +129,7 @@ export function StockEntryScreen() {
         >
           <Ionicons name="chevron-back" size={22} color="#090909" />
         </Pressable>
-        <Text className="text-h4 font-inter-bold text-foreground">Registro por escáner</Text>
+        <Text className="text-h4 font-inter-bold text-foreground">Entrada de inventario</Text>
       </View>
 
       <KeyboardAvoidingView className="flex-1" behavior={'padding'}>
@@ -101,31 +140,37 @@ export function StockEntryScreen() {
             <View className="flex-1">
               <Input
                 className="h-12"
-                placeholder="O escribe el código / SKU"
-                value={manual}
-                onChangeText={setManual}
+                placeholder="Nombre, SKU o código"
+                value={search}
+                onChangeText={setSearch}
                 autoCapitalize="none"
                 autoCorrect={false}
-                returnKeyType="done"
-                onSubmitEditing={() => {
-                  void entry.addCode(manual);
-                  setManual('');
-                }}
+                returnKeyType="search"
+                onSubmitEditing={() => void submitSearch()}
               />
             </View>
             <Pressable
-              onPress={() => {
-                void entry.addCode(manual);
-                setManual('');
-              }}
-              disabled={!manual.trim()}
+              onPress={() => void submitSearch()}
+              disabled={!search.trim()}
               accessibilityRole="button"
-              accessibilityLabel="Agregar código"
-              className={cn('size-12 items-center justify-center rounded-full bg-primary', !manual.trim() && 'opacity-50')}
+              accessibilityLabel="Agregar producto"
+              className={cn('size-12 items-center justify-center rounded-full bg-primary', !search.trim() && 'opacity-50')}
             >
               <Ionicons name="add" size={24} color="#fff" />
             </Pressable>
           </View>
+
+          {term && search.trim() ? (
+            found.length ? (
+              <View className="gap-2">
+                {found.map((item) => (
+                  <ProductRow key={item.id} item={item} action="add" onPress={() => pick(item)} />
+                ))}
+              </View>
+            ) : (
+              <Text className="text-center text-body-sm text-muted-foreground">{results.isPending ? 'Buscando…' : 'Sin resultados.'}</Text>
+            )
+          ) : null}
 
           {entry.looking ? <Text className="text-center text-body-sm text-muted-foreground">Buscando producto…</Text> : null}
           {entry.message?.kind === 'error' ? <ErrorList errors={[entry.message.text]} /> : null}
@@ -143,14 +188,14 @@ export function StockEntryScreen() {
           {entry.lines.length ? (
             <View className="gap-3">
               <Text className="text-body-sm font-inter-semibold text-muted-foreground">
-                Escaneados ({entry.lines.length} · {totalPieces} {totalPieces === 1 ? 'pieza' : 'piezas'})
+                Productos ({entry.lines.length} · {totalPieces} {totalPieces === 1 ? 'pieza' : 'piezas'})
               </Text>
               {entry.lines.map((l) => (
                 <LineRow key={l.variantId} line={l} onChange={(d) => entry.change(l.variantId, d)} onRemove={() => entry.remove(l.variantId)} />
               ))}
             </View>
           ) : (
-            <Text className="py-6 text-center text-body-md text-muted-foreground">Apunta la cámara a un código de barras para empezar.</Text>
+            <Text className="py-6 text-center text-body-md text-muted-foreground">Escanea un código de barras o busca el producto por nombre.</Text>
           )}
 
           <Input

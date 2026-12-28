@@ -24,6 +24,7 @@ import { updateVariant, uploadPhoto, type LocalPhoto } from '../api/variants';
 import { findLocalById } from '../db/catalog-store';
 import { refreshCatalog } from '../sync/refresh-catalog';
 import { saveLocalVariant } from '../sync/save-local';
+import { ExtraBarcodes } from './extra-barcodes';
 import type { CatalogItem, UpdateVariantInput } from '../types';
 import { BARCODE_RE, describeVariantError } from '../variant-form';
 import { PhotoField } from './photo-field';
@@ -143,8 +144,10 @@ function EditForm({ item }: { item: CatalogItem }) {
       }
       const res = await updateVariant(item.id, body);
       // El cambio se ve al instante: se escribe en el catálogo local con la respuesta y luego se sincroniza en segundo plano.
+      // Se parte de lo guardado ahora (no de `item`): los códigos adicionales se pueden haber cambiado mientras se editaba.
+      const current = (await findLocalById(item.id)) ?? item;
       await saveLocalVariant({
-        ...item,
+        ...current,
         variantName: res.name,
         sku: res.sku,
         barcode: res.barcode,
@@ -228,6 +231,8 @@ function EditForm({ item }: { item: CatalogItem }) {
             }}
           />
         ) : null}
+
+        <ExtraBarcodes item={item} online={online} />
 
         <Field label="SKU">
           <Input value={sku} onChangeText={setSku} autoCapitalize="characters" autoCorrect={false} placeholder="Sin SKU" />

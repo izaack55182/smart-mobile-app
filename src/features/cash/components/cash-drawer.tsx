@@ -69,7 +69,7 @@ function Form({ mode, onClose, expectedCents }: { mode: CashMode; onClose: () =>
         description: mode === 'close' ? (diff === 0 ? 'La caja cuadra.' : `Diferencia ${diff > 0 ? '+' : '−'} ${formatCents(Math.abs(diff))}.`) : formatCents(cents),
       });
     } catch (e) {
-      feedback.error({ title: 'No se pudo completar', description: errorText(e) });
+      feedback.error({ title: 'No se pudo completar', description: errorText(e), cause: e });
     } finally {
       setBusy(false);
     }

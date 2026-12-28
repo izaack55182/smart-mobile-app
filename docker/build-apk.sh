@@ -36,6 +36,16 @@ g = g.replace(old, '// Firmado con el keystore de EAS.\n            signingConfi
 fs.writeFileSync(p, g);
 NODE
 
+# Token de Sentry para subir los source maps (está en .env.local). Sin token se compila igual, sin subirlos.
+if [ -f /src/.env.local ]; then
+  SENTRY_AUTH_TOKEN=$(tr -d '\r' < /src/.env.local | sed -n 's/^SENTRY_AUTH_TOKEN=//p' | tr -d '"')
+  export SENTRY_AUTH_TOKEN
+fi
+if [ -z "${SENTRY_AUTH_TOKEN:-}" ]; then
+  export SENTRY_DISABLE_AUTO_UPLOAD=true
+  echo "Aviso: sin SENTRY_AUTH_TOKEN en .env.local; no se suben los source maps a Sentry."
+fi
+
 cd android
 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
 

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -16,6 +16,7 @@ import { useSession } from '@/features/auth/session';
 import { useCatalog } from '@/features/catalog/hooks/use-catalog';
 import type { CatalogItem } from '@/features/catalog/types';
 import { useDebounced } from '@/hooks/use-debounced';
+import { useKeyboardVisible } from '@/hooks/use-keyboard-visible';
 import { useOnline } from '@/hooks/use-online';
 import { ApiError } from '@/lib/api';
 import { formatCents } from '@/lib/format';
@@ -44,7 +45,7 @@ export function ReturnSaleScreen() {
         </Pressable>
         <View className="flex-1">
           <Text className="text-body-xs text-muted-foreground">Cambio de producto</Text>
-          <Text className="text-h4 font-inter-bold text-foreground">{data ? data.sale.folio : '…'}</Text>
+          <Text className="text-h4 font-inter-semibold text-foreground">{data ? data.sale.folio : '…'}</Text>
         </View>
       </View>
       {isPending ? <ActivityIndicator className="mt-16" /> : isError ? <ErrorState error={error} onRetry={() => refetch()} /> : <ReturnForm data={data} />}
@@ -56,6 +57,7 @@ function ReturnForm({ data }: { data: NonNullable<ReturnType<typeof useSale>['da
   const feedback = useFeedback();
   const { can } = useSession();
   const online = useOnline();
+  const keyboardVisible = useKeyboardVisible();
   const rules = useSaleRules(data);
   const canExchange = can(PERMISSIONS.saleCreate);
 
@@ -126,7 +128,7 @@ function ReturnForm({ data }: { data: NonNullable<ReturnType<typeof useSale>['da
       });
     } catch (e) {
       const msg = e instanceof ApiError ? (e.code === 'network_error' ? 'Sin conexión. Intenta de nuevo cuando tengas red.' : e.message) : 'Ocurrió un error inesperado.';
-      feedback.error({ title: 'No se pudo registrar', description: msg });
+      feedback.error({ title: 'No se pudo registrar', description: msg, cause: e });
     } finally {
       setBusy(false);
     }
@@ -141,9 +143,11 @@ function ReturnForm({ data }: { data: NonNullable<ReturnType<typeof useSale>['da
   let step = 0;
   const next = () => ++step;
 
+  // El teclado empuja la pantalla hacia arriba para que no tape los campos y se mantiene abierto al hacer scroll.
+  // La barra de total y el botón van fuera del scroll y se compactan a una fila mientras se escribe.
   return (
-    <>
-      <ScrollView contentContainerClassName="gap-4 px-5 pb-52" keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView className="flex-1" behavior="padding">
+      <ScrollView className="flex-1" contentContainerClassName="gap-4 px-5 pb-8" keyboardShouldPersistTaps="handled">
         <Step n={next()} title="¿Qué regresa el cliente?">
           {returnable.map(({ item, max }) => {
             const st = lines[item.id] ?? { quantity: 0, restock: true };
@@ -152,9 +156,9 @@ function ReturnForm({ data }: { data: NonNullable<ReturnType<typeof useSale>['da
                 <View className="flex-row items-center gap-3">
                   <ProductImage uri={item.imageUrl} size={56} />
                   <View className="flex-1 gap-1.5">
-                    <Text className="text-body-md font-inter-bold text-foreground" numberOfLines={2}>{item.nameSnapshot}</Text>
+                    <Text className="text-body-md font-inter-medium text-foreground" numberOfLines={2}>{item.nameSnapshot}</Text>
                     <View className="flex-row flex-wrap items-center gap-1.5">
-                      <Text className="text-body-md font-inter-bold text-foreground">{formatCents(item.unitPriceCentsSnapshot)}</Text>
+                      <Text className="text-body-md font-inter-semibold text-foreground">{formatCents(item.unitPriceCentsSnapshot)}</Text>
                       <Badge label={`Máx. ${max}`} />
                     </View>
                   </View>
@@ -179,17 +183,17 @@ function ReturnForm({ data }: { data: NonNullable<ReturnType<typeof useSale>['da
 
         {canExchange ? (
           <Step n={next()} title="Producto a cambio" badge={<Badge label="Opcional" />}>
-            <Input value={search} onChangeText={setSearch} placeholder="Buscar producto para el cambio" autoCorrect={false} className="h-12" />
+            <Input value={search} onChangeText={setSearch} placeholder="Buscar producto para el cambio" autoCorrect={false} returnKeyType="search" className="h-12" />
             {found.map((c) => (
               <Pressable key={c.id} onPress={() => addExchange(c)} className="flex-row items-center gap-3 rounded-2xl border border-border bg-background p-3 active:opacity-80">
                 <ProductImage uri={c.imageUrl} size={44} />
                 <View className="flex-1 gap-1">
-                  <Text className="text-body-md font-inter-bold text-foreground" numberOfLines={1}>{c.productName}</Text>
+                  <Text className="text-body-md font-inter-medium text-foreground" numberOfLines={1}>{c.productName}</Text>
                   <Text className="text-body-xs text-muted-foreground" numberOfLines={1}>{c.variantName}</Text>
                   <Badge label={`Stock ${c.stockQuantity}`} tone={c.stockQuantity > 0 ? 'success' : 'danger'} />
                 </View>
                 <View className="items-end gap-1">
-                  <Text className="text-body-md font-inter-bold text-foreground">{formatCents(c.priceCents)}</Text>
+                  <Text className="text-body-md font-inter-semibold text-foreground">{formatCents(c.priceCents)}</Text>
                   <Ionicons name="add-circle" size={26} color="#255c4b" />
                 </View>
               </Pressable>
@@ -199,9 +203,9 @@ function ReturnForm({ data }: { data: NonNullable<ReturnType<typeof useSale>['da
                 <View className="flex-row items-center gap-3">
                   <ProductImage uri={x.item.imageUrl} size={44} />
                   <View className="flex-1 gap-1">
-                    <Text className="text-body-md font-inter-bold text-foreground" numberOfLines={1}>{x.item.productName}</Text>
+                    <Text className="text-body-md font-inter-medium text-foreground" numberOfLines={1}>{x.item.productName}</Text>
                     <View className="flex-row flex-wrap items-center gap-1.5">
-                      <Text className="text-body-md font-inter-bold text-foreground">{formatCents(x.item.priceCents)}</Text>
+                      <Text className="text-body-md font-inter-semibold text-foreground">{formatCents(x.item.priceCents)}</Text>
                       <Badge label="Producto nuevo" tone="purple" icon="swap-horizontal-outline" />
                     </View>
                   </View>
@@ -242,17 +246,18 @@ function ReturnForm({ data }: { data: NonNullable<ReturnType<typeof useSale>['da
         ) : null}
 
         <Step n={next()} title="Motivo">
-          <Input value={reason} onChangeText={setReason} placeholder="Ej. no era el modelo" maxLength={500} className="h-12" />
+          <Input value={reason} onChangeText={setReason} placeholder="Ej. no era el modelo" maxLength={500} returnKeyType="done" className="h-12" />
           {reason.length > 0 && reason.trim().length < 3 ? <Text className="text-body-xs text-destructive">Escribe al menos 3 caracteres.</Text> : null}
         </Step>
       </ScrollView>
 
-      <View className="absolute inset-x-0 bottom-0 gap-3 border-t border-border bg-background px-5 pb-6 pt-3">
-        {!online ? <Text className="text-center text-body-xs text-amber-700">Necesitas conexión para esta acción.</Text> : null}
+      <View className={cn('border-t border-border bg-background px-5', keyboardVisible ? 'py-2' : 'gap-3 pb-6 pt-3')}>
+        {!online && !keyboardVisible ? <Text className="text-center text-body-xs text-amber-700">Necesitas conexión para esta acción.</Text> : null}
+        {/* Con el teclado abierto la barra se compacta a una fila (monto + botón) para dejar espacio al formulario. */}
         <View className="flex-row items-center justify-between gap-3">
           <View className="gap-1">
             <Text className="text-body-sm text-muted-foreground">Estimado</Text>
-            {!hasExchange ? (
+            {keyboardVisible ? null : !hasExchange ? (
               <Badge label="Se devuelve" tone="success" />
             ) : totals.difference > 0 ? (
               <Badge label="Cliente paga" tone="warning" />
@@ -262,13 +267,18 @@ function ReturnForm({ data }: { data: NonNullable<ReturnType<typeof useSale>['da
               <Badge label="Sin diferencia" />
             )}
           </View>
-          <Text className={cn('text-h3 font-inter-bold', hasExchange && totals.difference > 0 ? 'text-amber-700' : 'text-foreground')}>
+          <Text className={cn('text-h3 font-inter-semibold', hasExchange && totals.difference > 0 ? 'text-amber-700' : 'text-foreground')}>
             {formatCents(hasExchange ? Math.abs(totals.difference) : totals.returned)}
           </Text>
+          {keyboardVisible ? (
+            <View className="flex-1">
+              <StatusButton label="Registrar" status={busy ? 'pending' : 'idle'} disabled={!valid} onPress={() => void submit()} />
+            </View>
+          ) : null}
         </View>
-        <StatusButton label="Registrar cambio" status={busy ? 'pending' : 'idle'} disabled={!valid} onPress={() => void submit()} />
+        {keyboardVisible ? null : <StatusButton label="Registrar cambio" status={busy ? 'pending' : 'idle'} disabled={!valid} onPress={() => void submit()} />}
       </View>
-    </>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -278,9 +288,9 @@ function Step({ n, title, badge, children }: { n: number; title: string; badge?:
     <View className="gap-3 rounded-3xl border border-border bg-card p-4">
       <View className="flex-row items-center gap-3">
         <View className="size-7 items-center justify-center rounded-full bg-primary">
-          <Text className="text-body-xs font-inter-bold text-primary-foreground">{n}</Text>
+          <Text className="text-body-xs font-inter-semibold text-primary-foreground">{n}</Text>
         </View>
-        <Text className="flex-1 text-body-lg font-inter-bold text-foreground">{title}</Text>
+        <Text className="flex-1 text-body-lg font-inter-semibold text-foreground">{title}</Text>
         {badge}
       </View>
       {children}
@@ -294,7 +304,7 @@ function Stepper({ value, onMinus, onPlus }: { value: number; onMinus: () => voi
       <Pressable onPress={onMinus} hitSlop={6} className="size-10 items-center justify-center rounded-full bg-secondary active:opacity-70" accessibilityLabel="Menos">
         <Ionicons name="remove" size={20} color="#090909" />
       </Pressable>
-      <Text className="min-w-6 text-center text-h4 font-inter-bold text-foreground">{value}</Text>
+      <Text className="min-w-6 text-center text-h4 font-inter-semibold text-foreground">{value}</Text>
       <Pressable onPress={onPlus} hitSlop={6} className="size-10 items-center justify-center rounded-full bg-primary active:opacity-80" accessibilityLabel="Más">
         <Ionicons name="add" size={20} color="#fff" />
       </Pressable>
@@ -310,7 +320,7 @@ function Settlement({ returned, taken, method }: { returned: number; taken: numb
   const where = `al cliente en ${PAYMENT_METHOD_LABELS[method].toLowerCase()}`;
   return (
     <View className="gap-3 rounded-3xl border border-border bg-card p-4">
-      <Text className="text-body-lg font-inter-bold text-foreground">Resumen del cambio</Text>
+      <Text className="text-body-lg font-inter-semibold text-foreground">Resumen del cambio</Text>
       <View className="rounded-2xl bg-secondary px-3">
         <Row label="Lo que regresa" value={formatCents(returned)} tone="neutral" />
         <Row label="Producto nuevo" value={formatCents(taken)} tone="purple" divider />
@@ -320,12 +330,12 @@ function Settlement({ returned, taken, method }: { returned: number; taken: numb
         {diff === 0 ? (
           <>
             <Badge label="Mismo valor" />
-            <Text className="text-body-md font-inter-bold text-foreground">Sin diferencia</Text>
+            <Text className="text-body-md font-inter-semibold text-foreground">Sin diferencia</Text>
           </>
         ) : (
           <>
             <Badge label={cheaper ? 'Producto nuevo más barato' : 'Producto nuevo cuesta más'} tone={cheaper ? 'success' : 'warning'} />
-            <Text className={cn('text-h2 font-inter-bold', cheaper ? 'text-emerald-700' : 'text-amber-700')}>
+            <Text className={cn('text-h2 font-inter-semibold', cheaper ? 'text-emerald-700' : 'text-amber-700')}>
               {cheaper ? 'Devolver' : 'Cobrar'} {formatCents(Math.abs(diff))}
             </Text>
             <Text className="text-body-sm text-muted-foreground">{where}</Text>
@@ -343,7 +353,7 @@ function Row({ label, value, tone, divider }: { label: string; value: string; to
     <View className={cn('flex-row items-center gap-2 py-3', divider && 'border-t border-border')}>
       <View className={cn('size-2.5 rounded-full', dot)} />
       <Text className="flex-1 text-body-sm text-muted-foreground">{label}</Text>
-      <Text className="text-body-md font-inter-bold text-foreground">{value}</Text>
+      <Text className="text-body-md font-inter-semibold text-foreground">{value}</Text>
     </View>
   );
 }

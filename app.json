@@ -2,7 +2,7 @@
   "expo": {
     "name": "Smart Mobile",
     "slug": "smart-mobile-app",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -21,7 +21,7 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "versionCode": 4,
+      "versionCode": 8,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ]
@@ -57,7 +57,16 @@
         }
       ],
       "expo-sqlite",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "organization": "etc-93",
+          "project": "smart-mobile-app"
+        }
+      ],
+      "expo-image"
     ],
     "extra": {
       "router": {
@@ -69,6 +78,15 @@
         "projectId": "9505b4d3-8584-4107-9793-b845a8cf079e"
       }
     },
-    "owner": "clauxstudio"
+    "owner": "clauxstudio",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/9505b4d3-8584-4107-9793-b845a8cf079e",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    }
   }
 }

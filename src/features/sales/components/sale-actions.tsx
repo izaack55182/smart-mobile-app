@@ -79,7 +79,7 @@ function CancelDrawer({ open, onClose, data }: { open: boolean; onClose: () => v
       onClose();
       feedback.success({ title: `Venta ${sale.folio} cancelada`, description: 'Las piezas regresaron al inventario.' });
     } catch (e) {
-      feedback.error({ title: 'No se pudo cancelar', description: errorText(e) });
+      feedback.error({ title: 'No se pudo cancelar', description: errorText(e), cause: e });
     } finally {
       setBusy(false);
     }
@@ -163,7 +163,7 @@ export function ReviewButton({ data }: { data: SaleDetail }) {
         try {
           await reviewSale(data.sale.id);
         } catch (e) {
-          feedback.error({ title: 'No se pudo marcar', description: errorText(e) });
+          feedback.error({ title: 'No se pudo marcar', description: errorText(e), cause: e });
         } finally {
           setBusy(false);
         }

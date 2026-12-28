@@ -15,6 +15,8 @@ type Row = {
   server_sale_id: number | null;
   folio: string | null;
   created_at: number;
+  user_id: number | null;
+  user_name: string | null;
 };
 
 const toSale = (r: Row): OutboxSale => ({
@@ -31,6 +33,8 @@ const toSale = (r: Row): OutboxSale => ({
   serverSaleId: r.server_sale_id,
   folio: r.folio,
   createdAt: r.created_at,
+  userId: r.user_id,
+  userName: r.user_name,
 });
 
 export type NewOutboxSale = {
@@ -40,6 +44,8 @@ export type NewOutboxSale = {
   summary: OutboxSale['summary'];
   totalCents: number;
   changeCents: number;
+  userId: number | null;
+  userName: string | null;
 };
 
 /**
@@ -51,8 +57,8 @@ export async function enqueueSale(sale: NewOutboxSale) {
   const db = await getDb();
   await db.withTransactionAsync(async () => {
     await db.runAsync(
-      `INSERT INTO sale_outbox (client_event_id, occurred_at, payload, summary, total_cents, change_cents, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`,
+      `INSERT INTO sale_outbox (client_event_id, occurred_at, payload, summary, total_cents, change_cents, status, created_at, user_id, user_name)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
       sale.clientEventId,
       sale.occurredAt,
       JSON.stringify(sale.payload),
@@ -60,6 +66,8 @@ export async function enqueueSale(sale: NewOutboxSale) {
       sale.totalCents,
       sale.changeCents,
       Date.now(),
+      sale.userId,
+      sale.userName,
     );
     for (const item of sale.payload.items) {
       await db.runAsync('UPDATE catalog_items SET stock_quantity = stock_quantity - ? WHERE id = ?', item.quantity, item.productVariantId);
@@ -80,10 +88,10 @@ export async function getOutboxSale(clientEventId: string): Promise<OutboxSale |
   return row ? toSale(row) : null;
 }
 
-/** Las más antiguas primero, hasta `limit` (el servidor acepta 20 eventos por petición). */
-export async function takePending(limit = 20): Promise<OutboxSale[]> {
+/** Las del usuario, más antiguas primero, hasta `limit` (el servidor acepta 20 eventos por petición). */
+export async function takePending(userId: number, limit = 20): Promise<OutboxSale[]> {
   const db = await getDb();
-  const rows = await db.getAllAsync<Row>("SELECT * FROM sale_outbox WHERE status = 'pending' ORDER BY created_at ASC LIMIT ?", limit);
+  const rows = await db.getAllAsync<Row>("SELECT * FROM sale_outbox WHERE status = 'pending' AND (user_id = ? OR user_id IS NULL) ORDER BY created_at ASC LIMIT ?", userId, limit);
   return rows.map(toSale);
 }
 
@@ -102,10 +110,16 @@ export async function markRejected(clientEventId: string, code: string, message:
   await db.runAsync("UPDATE sale_outbox SET status = 'rejected', error_code = ?, error_message = ? WHERE client_event_id = ?", code, message, clientEventId);
 }
 
-export async function bumpAttempts(ids: string[]) {
+/** Envío fallido: las ventas siguen pendientes y guardan el motivo para mostrarlo. */
+export async function bumpAttempts(ids: string[], code: string, message: string) {
   if (!ids.length) return;
   const db = await getDb();
-  await db.runAsync(`UPDATE sale_outbox SET attempts = attempts + 1 WHERE client_event_id IN (${ids.map(() => '?').join(',')})`, ...ids);
+  await db.runAsync(
+    `UPDATE sale_outbox SET attempts = attempts + 1, error_code = ?, error_message = ? WHERE client_event_id IN (${ids.map(() => '?').join(',')})`,
+    code,
+    message,
+    ...ids,
+  );
 }
 
 /** Descarta una venta rechazada (el usuario ya la revisó). */

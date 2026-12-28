@@ -222,6 +222,8 @@ export type OutboxSale = {
   serverSaleId: number | null;
   folio: string | null;
   createdAt: number;
+  userId: number | null;
+  userName: string | null;
 };
 
 /** Cuerpo de POST /sales/:id/returns. */

@@ -1,7 +1,16 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { ApiError } from '@/lib/api';
+import { reportFeedbackError } from '@/lib/sentry';
 import { FeedbackDrawer, type FeedbackAction, type FeedbackVariant } from './feedback-drawer';
 
-type Message = { title: string; description?: string; actions?: FeedbackAction[]; dismissible?: boolean };
+type Message = {
+  title: string;
+  description?: string;
+  actions?: FeedbackAction[];
+  dismissible?: boolean;
+  /** Solo para `error`: el fallo inesperado que causó el mensaje, para reportarlo a Sentry. Los errores de la API ya se reportan solos. */
+  cause?: unknown;
+};
 type ConfirmOptions = {
   title: string;
   description?: string;
@@ -42,7 +51,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const show = useCallback((variant: FeedbackVariant, m: Message | string) => {
     resolver.current?.(false);
     resolver.current = null;
-    setCurrent({ variant, ...(typeof m === 'string' ? { title: m } : m) });
+    const { cause, ...message } = typeof m === 'string' ? { title: m } : m;
+    if (variant === 'error') reportFeedbackError(message.title, cause instanceof ApiError ? undefined : cause);
+    setCurrent({ variant, ...message });
     setOpen(true);
   }, []);
 

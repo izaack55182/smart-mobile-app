@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import { BarcodeScanner } from '@/components/ui/barcode-scanner';
 import { Chip } from '@/components/ui/chip';
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { StatusButton } from '@/components/ui/status-button';
 import { Text } from '@/components/ui/text';
 import { PaginatedList } from '@/components/ui/paginated-list';
+import { ProductImage } from '@/components/ui/product-image';
 import { ErrorList } from '@/components/form-field/error-list';
 import { useFeedback } from '@/components/feedback/feedback-provider';
 import { PERMISSIONS } from '@/constants/permissions';
@@ -64,12 +65,21 @@ export function NewVariantScreen() {
   const [scanning, setScanning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [saved, setSaved] = useState(false);
   // Misma clave en reintentos tras un fallo de red; se descarta si cambia el formulario o hay un rechazo.
   const [key, setKey] = useState<string | undefined>();
   const edit = (set: (v: string) => void) => (v: string) => {
     set(v);
     setKey(undefined);
   };
+
+  // El formulario es un paso de esta misma pantalla: "atrás" del teléfono (botón o gesto) debe
+  // volver a la lista de productos, no cerrar la pantalla.
+  usePreventRemove(!!product && !saved, () => setProduct(null));
+  // Ya guardado, se cierra la pantalla (después de soltar el bloqueo de arriba).
+  useEffect(() => {
+    if (saved) router.back();
+  }, [saved]);
 
   const pickPhoto = (p: LocalPhoto) => {
     setPhoto(p);
@@ -122,6 +132,7 @@ export function NewVariantScreen() {
         variantName: created.name,
         sku: created.sku,
         barcode: created.barcode,
+        barcodes: [],
         attributes: created.attributes ?? null,
         priceCents: created.priceCents,
         compareAtPriceCents: created.compareAtPriceCents ?? null,
@@ -133,7 +144,7 @@ export function NewVariantScreen() {
       });
       void refreshCatalog();
       feedback.success({ title: 'Producto registrado', description: `${product.name} · ${created.name}` });
-      router.back();
+      setSaved(true);
     } catch (e) {
       setErrors(describeVariantError(e));
       // Rechazo del servidor: la próxima vez es un intento nuevo. Fallo de red: se conserva la clave.
@@ -219,7 +230,8 @@ export function NewVariantScreen() {
         emptyTitle="Sin tipos de producto"
         emptyDescription="No hay tipos de producto en esta categoría. Se crean desde la web."
         renderItem={(p) => (
-          <Pressable onPress={() => setProduct(p)} accessibilityRole="button" className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4 active:opacity-80">
+          <Pressable onPress={() => setProduct(p)} accessibilityRole="button" className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3 active:opacity-80">
+            <ProductImage uri={p.imageUrl} size={64} />
             <View className="flex-1">
               <Text className="text-body-md font-inter-semibold text-foreground" numberOfLines={2}>{p.name}</Text>
               <Text className="text-body-xs text-muted-foreground">{p.categoryName} · {p.variantsCount} {p.variantsCount === 1 ? 'producto' : 'productos'}</Text>

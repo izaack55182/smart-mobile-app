@@ -11,6 +11,8 @@ export type CatalogItem = {
   variantName: string;
   sku: string | null;
   barcode: string | null;
+  /** Códigos de barras adicionales (mismo producto, otro empaque o color). Vacía si no hay. */
+  barcodes: string[];
   attributes: Record<string, string | number | boolean | null> | null;
   priceCents: number;
   compareAtPriceCents: number | null;

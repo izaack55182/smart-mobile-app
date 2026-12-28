@@ -1,9 +1,11 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Vibration } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { queryClient } from '@/lib/query-client';
 import { ApiError } from '@/lib/api';
+import { useScanGuard } from '@/hooks/use-scan-guard';
 import { fetchVariantByCode } from '@/features/catalog/api/catalog';
+import type { CatalogItem } from '@/features/catalog/types';
 import { refreshCatalog } from '@/features/catalog/sync/refresh-catalog';
 import { createStockMovement } from '../api/stock-movements';
 import { MANUAL_MOVEMENT_OPTIONS } from '../constants';
@@ -25,7 +27,9 @@ export type EntryLine = {
   key?: string;
 };
 
-const SAME_CODE_COOLDOWN_MS = 1200;
+
+/** Suma una pieza. Si la línea ya se había registrado, empieza en 1 para no enviar dos veces las anteriores. */
+const addPiece = (l: EntryLine): EntryLine => ({ ...l, quantity: l.status === 'ok' ? 1 : l.quantity + 1, status: 'idle', error: undefined, key: undefined });
 
 /**
  * Registro de inventario por escáner: acumula piezas por variante y envía UN movimiento
@@ -42,34 +46,57 @@ export function useStockEntry() {
   const [unknownCode, setUnknownCode] = useState<string | null>(null);
   const [result, setResult] = useState<{ ok: number; failed: number } | null>(null);
 
-  const last = useRef({ code: '', at: 0 });
+  const scanGuard = useScanGuard();
   const busy = useRef(false);
+  // Lista vigente para consultarla desde `addCode` sin recrearlo en cada cambio.
+  const linesRef = useRef(lines);
+  useEffect(() => {
+    linesRef.current = lines;
+  }, [lines]);
 
   const resetKeys = (ls: EntryLine[]) => ls.map((l) => ({ ...l, key: undefined }));
+
+  /** Suma una pieza de la variante; si no está en la lista, la agrega. */
+  const addItem = useCallback((item: CatalogItem) => {
+    Vibration.vibrate(40);
+    setResult(null);
+    setMessage(null);
+    setUnknownCode(null);
+    setLines((ls) =>
+      ls.some((l) => l.variantId === item.id)
+        ? ls.map((l) => (l.variantId === item.id ? addPiece(l) : l))
+        : [
+            ...ls,
+            {
+              variantId: item.id,
+              productName: item.productName,
+              variantName: item.variantName,
+              sku: item.sku,
+              barcode: item.barcode,
+              imageUrl: item.imageUrl,
+              stockQuantity: item.stockQuantity,
+              quantity: 1,
+              status: 'idle',
+            },
+          ],
+    );
+  }, []);
 
   const addCode = useCallback(
     async (raw: string) => {
       const code = raw.trim();
-      const now = Date.now();
-      if (!code || busy.current) return;
-      if (last.current.code === code && now - last.current.at < SAME_CODE_COOLDOWN_MS) return;
-      last.current = { code, at: now };
+      if (!code) return;
+      // Se registra la lectura aunque haya una consulta en curso: así el código que sigue enfrente no cuenta como nuevo al terminar.
+      const fresh = scanGuard.accept(code);
+      if (!fresh || busy.current) return;
       setResult(null);
 
       // ¿Ya está en la lista? Suma una pieza sin ir al servidor.
-      let found = false;
-      setLines((ls) =>
-        ls.map((l) => {
-          if (l.barcode === code || l.sku === code) {
-            found = true;
-            return { ...l, quantity: l.quantity + 1, status: 'idle', error: undefined, key: undefined };
-          }
-          return l;
-        }),
-      );
-      if (found) {
+      const existing = linesRef.current.find((l) => l.barcode === code) ?? linesRef.current.find((l) => l.sku === code);
+      if (existing) {
         Vibration.vibrate(40);
         setMessage(null);
+        setLines((ls) => ls.map((l) => (l.variantId === existing.variantId ? addPiece(l) : l)));
         return;
       }
 
@@ -83,27 +110,7 @@ export function useStockEntry() {
           setUnknownCode(code);
           return;
         }
-        Vibration.vibrate(40);
-        setMessage(null);
-        setUnknownCode(null);
-        setLines((ls) =>
-          ls.some((l) => l.variantId === item.id)
-            ? ls.map((l) => (l.variantId === item.id ? { ...l, quantity: l.quantity + 1, status: 'idle', key: undefined } : l))
-            : [
-                ...ls,
-                {
-                  variantId: item.id,
-                  productName: item.productName,
-                  variantName: item.variantName,
-                  sku: item.sku,
-                  barcode: item.barcode,
-                  imageUrl: item.imageUrl,
-                  stockQuantity: item.stockQuantity,
-                  quantity: 1,
-                  status: 'idle',
-                },
-              ],
-        );
+        addItem(item);
       } catch (e) {
         setMessage({ kind: 'error', text: e instanceof ApiError ? e.message : 'No se pudo consultar el catálogo.' });
       } finally {
@@ -111,12 +118,12 @@ export function useStockEntry() {
         setLooking(false);
       }
     },
-    [],
+    [addItem, scanGuard],
   );
 
   /** Vuelve a procesar un código (p. ej. tras asignarlo a una variante), saltando la espera entre lecturas iguales. */
   const retryCode = (code: string) => {
-    last.current = { code: '', at: 0 };
+    scanGuard.reset();
     return addCode(code);
   };
 
@@ -188,5 +195,5 @@ export function useStockEntry() {
     setSubmitting(false);
   };
 
-  return { lines, type, setType, notes, setNotes, notesRequired, looking, submitting, message, unknownCode, clearUnknown: () => setUnknownCode(null), retryCode, result, clearResult: () => setResult(null), addCode, change, remove, submit, canSubmit, pendingCount: pending.length };
+  return { lines, type, setType, notes, setNotes, notesRequired, looking, submitting, message, unknownCode, clearUnknown: () => setUnknownCode(null), retryCode, result, clearResult: () => setResult(null), addCode, addItem, change, remove, submit, canSubmit, pendingCount: pending.length };
 }

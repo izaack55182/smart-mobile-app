@@ -30,7 +30,7 @@ export function PdfButton({ buildHtml, fileName, title = 'Reporte en PDF' }: Pro
       setOpen(false);
     } catch (e) {
       setOpen(false);
-      feedback.error({ title: 'No se pudo generar el PDF', description: e instanceof Error ? e.message : 'Intenta de nuevo.' });
+      feedback.error({ title: 'No se pudo generar el PDF', description: e instanceof Error ? e.message : 'Intenta de nuevo.', cause: e });
     } finally {
       setBusy(null);
     }

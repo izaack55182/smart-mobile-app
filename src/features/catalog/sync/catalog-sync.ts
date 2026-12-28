@@ -18,6 +18,9 @@ export async function loadSyncState() {
   if (last) setSyncState({ lastSyncAt: Number(last) });
 }
 
+/** Obliga a que la siguiente sincronización sea completa (p. ej. el stock local quedó descuadrado). */
+export const requestFullRefresh = () => setMeta(KEY_FULL_AT, '0');
+
 /**
  * Sincroniza el catálogo local con el servidor. Primera vez o refresco diario: completo (y se
  * borra lo eliminado). Resto: incremental con `updatedSince`. Si ya hay una en curso, la reutiliza.

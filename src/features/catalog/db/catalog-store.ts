@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { getDb } from '@/db/database';
+import { normalize } from '@/lib/normalize';
 import type { CatalogFilters, CatalogItem, ProductStatus } from '../types';
 
 type Row = {
@@ -12,6 +13,7 @@ type Row = {
   variant_name: string;
   sku: string | null;
   barcode: string | null;
+  extra_barcodes: string | null;
   attributes: string | null;
   price_cents: number;
   compare_at_price_cents: number | null;
@@ -21,11 +23,6 @@ type Row = {
   product_status: string;
   updated_at: string;
 };
-
-/** Minúsculas y sin acentos, para buscar "funda" y encontrar "Fundá". */
-export function normalize(text: string): string {
-  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-}
 
 const toItem = (r: Row): CatalogItem => ({
   id: r.id,
@@ -37,6 +34,7 @@ const toItem = (r: Row): CatalogItem => ({
   variantName: r.variant_name,
   sku: r.sku,
   barcode: r.barcode,
+  barcodes: r.extra_barcodes ? JSON.parse(r.extra_barcodes) : [],
   attributes: r.attributes ? JSON.parse(r.attributes) : null,
   priceCents: r.price_cents,
   compareAtPriceCents: r.compare_at_price_cents,
@@ -54,10 +52,10 @@ export async function upsertItems(db: SQLiteDatabase, items: CatalogItem[], runI
     const stmt = await db.prepareAsync(
       `INSERT OR REPLACE INTO catalog_items (
         id, product_id, product_name, brand, category_id, category_name, variant_name, sku, barcode,
-        attributes, price_cents, compare_at_price_cents, stock_quantity, image_url, status,
-        product_status, updated_at, search_text, sync_run
+        extra_barcodes, attributes, price_cents, compare_at_price_cents, stock_quantity, image_url, status,
+        product_status, updated_at, search_text, variant_text, sync_run
       ) VALUES ($id,$productId,$productName,$brand,$categoryId,$categoryName,$variantName,$sku,$barcode,
-        $attributes,$priceCents,$compareAt,$stock,$imageUrl,$status,$productStatus,$updatedAt,$search,$run)`,
+        $extraBarcodes,$attributes,$priceCents,$compareAt,$stock,$imageUrl,$status,$productStatus,$updatedAt,$search,$variantText,$run)`,
     );
     try {
       for (const i of items) {
@@ -71,6 +69,7 @@ export async function upsertItems(db: SQLiteDatabase, items: CatalogItem[], runI
           $variantName: i.variantName,
           $sku: i.sku,
           $barcode: i.barcode,
+          $extraBarcodes: i.barcodes?.length ? JSON.stringify(i.barcodes) : null,
           $attributes: i.attributes ? JSON.stringify(i.attributes) : null,
           $priceCents: i.priceCents,
           $compareAt: i.compareAtPriceCents,
@@ -80,8 +79,9 @@ export async function upsertItems(db: SQLiteDatabase, items: CatalogItem[], runI
           $productStatus: i.productStatus,
           $updatedAt: i.updatedAt,
           $search: normalize(
-            [i.productName, i.variantName, i.brand, i.categoryName, i.sku, i.barcode].filter(Boolean).join(' '),
+            [i.productName, i.variantName, i.brand, i.categoryName, i.sku, i.barcode, ...(i.barcodes ?? [])].filter(Boolean).join(' '),
           ),
+          $variantText: normalize([i.variantName, i.sku, i.barcode, ...(i.barcodes ?? [])].filter(Boolean).join(' ')),
           $run: runId,
         });
       }
@@ -98,15 +98,16 @@ export async function deleteNotInRun(db: SQLiteDatabase, runId: number) {
 
 export const LOCAL_PAGE_SIZE = 50;
 
-/** Búsqueda local con paginación por offset. Todos los términos deben aparecer. */
+/**
+ * Búsqueda local con paginación por offset. Todos los términos deben aparecer.
+ * Primero se busca en la propia variante (nombre, SKU, código): escribir "cargador" muestra las variantes que se llaman
+ * así y no todas las del producto "Cargadores". Si ninguna variante coincide, se amplía al producto, marca y categoría.
+ */
 export async function searchLocalCatalog(filters: CatalogFilters, offset = 0): Promise<{ items: CatalogItem[]; nextCursor: number | null }> {
   const db = await getDb();
   const where: string[] = [];
   const params: (string | number)[] = [];
-  for (const term of normalize(filters.search ?? '').split(/\s+/).filter(Boolean)) {
-    where.push('search_text LIKE ?');
-    params.push(`%${term}%`);
-  }
+  const terms = normalize(filters.search ?? '').split(/\s+/).filter(Boolean);
   if (filters.status) {
     where.push('product_status = ?');
     params.push(filters.status);
@@ -116,18 +117,52 @@ export async function searchLocalCatalog(filters: CatalogFilters, offset = 0): P
     where.push('category_id = ?');
     params.push(filters.categoryId);
   }
-  const sql = `SELECT * FROM catalog_items ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-    ORDER BY product_name COLLATE NOCASE, variant_name COLLATE NOCASE LIMIT ? OFFSET ?`;
-  const rows = await db.getAllAsync<Row>(sql, [...params, LOCAL_PAGE_SIZE + 1, offset]);
+  const buildWhere = (column: 'variant_text' | 'search_text') => [
+    ...terms.map(() => `${column} LIKE ?`),
+    ...where,
+  ];
+  const termParams = terms.map((t) => `%${t}%`);
+  let column: 'variant_text' | 'search_text' = 'search_text';
+  if (terms.length) {
+    const strong = buildWhere('variant_text');
+    const hit = await db.getFirstAsync<{ id: number }>(
+      `SELECT id FROM catalog_items WHERE ${strong.join(' AND ')} LIMIT 1`,
+      [...termParams, ...params],
+    );
+    if (hit) column = 'variant_text';
+  }
+  const allWhere = buildWhere(column);
+  const allParams = [...termParams, ...params];
+  // Relevancia: 0 = SKU o código exacto, o variante que se llama justo así; 1 = el nombre de la variante empieza
+  // con lo escrito; 2 = alguna palabra empieza con ello; 3 = el resto. Dentro de cada grupo, alfabético.
+  const query = terms.join(' ');
+  const rank = terms.length
+    ? `CASE
+        WHEN lower(sku) = ? OR barcode = ? OR lower(variant_name) = ? THEN 0
+        WHEN variant_text LIKE ? THEN 1
+        WHEN variant_text LIKE ? THEN 2
+        ELSE 3 END,`
+    : '';
+  const rankParams = terms.length ? [query, query, query, `${query}%`, `% ${query}%`] : [];
+  const sql = `SELECT * FROM catalog_items ${allWhere.length ? `WHERE ${allWhere.join(' AND ')}` : ''}
+    ORDER BY ${rank} product_name COLLATE NOCASE, variant_name COLLATE NOCASE LIMIT ? OFFSET ?`;
+  const rows = await db.getAllAsync<Row>(sql, [...allParams, ...rankParams, LOCAL_PAGE_SIZE + 1, offset]);
   const hasMore = rows.length > LOCAL_PAGE_SIZE;
   return { items: rows.slice(0, LOCAL_PAGE_SIZE).map(toItem), nextCursor: hasMore ? offset + LOCAL_PAGE_SIZE : null };
 }
 
-/** Lo que entrega el escáner: código de barras exacto o, si no, SKU exacto. */
+/** Lo que entrega el escáner: código de barras exacto (principal o adicional) o, si no, SKU exacto. */
 export async function findLocalByCode(code: string): Promise<CatalogItem | null> {
   const db = await getDb();
   const row =
     (await db.getFirstAsync<Row>('SELECT * FROM catalog_items WHERE barcode = ? LIMIT 1', code)) ??
+    // El LIKE descarta casi todo rápido; json_each confirma que el código coincide exacto.
+    (await db.getFirstAsync<Row>(
+      `SELECT * FROM catalog_items WHERE extra_barcodes LIKE ?
+         AND EXISTS (SELECT 1 FROM json_each(extra_barcodes) WHERE value = ?) LIMIT 1`,
+      `%"${code}"%`,
+      code,
+    )) ??
     (await db.getFirstAsync<Row>('SELECT * FROM catalog_items WHERE sku = ? LIMIT 1', code));
   return row ? toItem(row) : null;
 }

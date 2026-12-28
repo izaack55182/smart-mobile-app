@@ -10,9 +10,11 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://smart-mobile.claux.dev/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://smart-mobile.claux.dev/api/v1",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://4fbd6d98d9cf5f64f8b9cbd10105cbda@o4510263106863104.ingest.us.sentry.io/4512641460994048"
       },
-      "autoIncrement": true
+      "autoIncrement": true,
+      "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
@@ -20,8 +22,10 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://smart-mobile.claux.dev/api/v1"
-      }
+        "EXPO_PUBLIC_API_URL": "https://smart-mobile.claux.dev/api/v1",
+        "EXPO_PUBLIC_SENTRY_DSN": "https://4fbd6d98d9cf5f64f8b9cbd10105cbda@o4510263106863104.ingest.us.sentry.io/4512641460994048"
+      },
+      "channel": "production"
     }
   },
   "submit": {

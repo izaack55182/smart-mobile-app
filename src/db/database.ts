@@ -1,6 +1,9 @@
 import * as SQLite from 'expo-sqlite';
+import { API_URL, PRODUCTION_API_URL } from '@/config/env';
+import { normalize } from '@/lib/normalize';
 
-const DB_NAME = 'smart-mobile.db';
+// Una base por servidor: el catálogo y las ventas pendientes de un entorno (dev) no deben mezclarse con los de otro.
+const DB_NAME = API_URL === PRODUCTION_API_URL ? 'smart-mobile.db' : `smart-mobile-${API_URL.replace(/[^a-z0-9]+/gi, '-')}.db`;
 
 // Cada entrada sube `PRAGMA user_version` en 1. Agrega migraciones al final; nunca edites las anteriores.
 const MIGRATIONS: string[] = [
@@ -50,7 +53,37 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX sale_outbox_status_idx ON sale_outbox (status, created_at);
   `,
+  // Quién hizo cada venta: solo se envía con su propia sesión. NULL en las guardadas antes de esta versión.
+  `
+  ALTER TABLE sale_outbox ADD COLUMN user_id INTEGER;
+  ALTER TABLE sale_outbox ADD COLUMN user_name TEXT;
+  `,
+  // Texto propio de la variante (nombre, SKU y código), para buscar por variante antes que por producto.
+  `
+  ALTER TABLE catalog_items ADD COLUMN variant_text TEXT NOT NULL DEFAULT '';
+  `,
+  // Códigos de barras adicionales (lista JSON). Se fuerza un refresco completo del catálogo para traerlos.
+  `
+  ALTER TABLE catalog_items ADD COLUMN extra_barcodes TEXT;
+  UPDATE meta SET value = '0' WHERE key = 'catalog_full_at';
+  `,
 ];
+
+/** Rellena `variant_text` de lo ya descargado antes de la migración 4 (lo nuevo ya lo trae al guardarse). */
+async function backfillVariantText(db: SQLite.SQLiteDatabase) {
+  const rows = await db.getAllAsync<{ id: number; variant_name: string; sku: string | null; barcode: string | null }>(
+    'SELECT id, variant_name, sku, barcode FROM catalog_items',
+  );
+  await db.withTransactionAsync(async () => {
+    for (const r of rows) {
+      await db.runAsync(
+        'UPDATE catalog_items SET variant_text = ? WHERE id = ?',
+        normalize([r.variant_name, r.sku, r.barcode].filter(Boolean).join(' ')),
+        r.id,
+      );
+    }
+  });
+}
 
 async function migrate(db: SQLite.SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL;');
@@ -62,6 +95,7 @@ async function migrate(db: SQLite.SQLiteDatabase) {
       await db.execAsync(MIGRATIONS[version]);
       await db.execAsync(`PRAGMA user_version = ${next};`);
     });
+    if (next === 4) await backfillVariantText(db);
     version = next;
   }
 }

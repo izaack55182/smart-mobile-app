@@ -15,7 +15,7 @@ import { useDebounced } from '@/hooks/use-debounced';
 import { useOnline } from '@/hooks/use-online';
 import { ApiError } from '@/lib/api';
 import { formatCents } from '@/lib/format';
-import { setVariantBarcode } from '../api/variants';
+import { addVariantBarcode, setVariantBarcode } from '../api/variants';
 import { useCatalog } from '../hooks/use-catalog';
 import { refreshCatalog } from '../sync/refresh-catalog';
 import type { CatalogItem } from '../types';
@@ -66,29 +66,43 @@ function AssignDrawer({ open, onClose, code, onAssigned }: { open: boolean; onCl
   const results = useCatalog({ search: term || undefined });
   const items = term ? (results.data?.pages.flatMap((p) => p.items) ?? []).slice(0, MAX_RESULTS) : [];
 
-  const assign = async (item: CatalogItem) => {
-    if (busyId !== null) return;
-    const ok = await feedback.confirm({
-      title: '¿Asignar este código?',
-      description: `${code} → ${item.productName} · ${item.variantName}${item.barcode ? `\nSe reemplazará su código actual (${item.barcode}).` : ''}`,
-      confirmLabel: 'Asignar',
-      variant: 'info',
-    });
-    if (!ok) return;
+  /** Guarda el código: como principal (reemplaza el actual) o como adicional (conserva los que ya tiene). */
+  const save = async (item: CatalogItem, mode: 'replace' | 'extra') => {
     setBusyId(item.id);
     try {
-      await setVariantBarcode(item.id, code);
+      if (mode === 'extra') await addVariantBarcode(item.id, code);
+      else await setVariantBarcode(item.id, code);
       await refreshCatalog().catch(() => {});
       setSearch('');
       onClose();
-      feedback.success({ title: 'Código asignado', description: `${item.productName} · ${item.variantName}` });
+      feedback.success({ title: mode === 'extra' ? 'Código agregado' : 'Código asignado', description: `${item.productName} · ${item.variantName}` });
       onAssigned(code);
     } catch (e) {
       const text = e instanceof ApiError ? (e.code === 'barcode_in_use' ? 'Ese código ya lo usa otro producto.' : e.code === 'network_error' ? 'Sin conexión. Intenta de nuevo.' : e.message) : 'Ocurrió un error inesperado.';
-      feedback.error({ title: 'No se pudo asignar', description: text });
+      feedback.error({ title: 'No se pudo asignar', description: text, cause: e });
     } finally {
       setBusyId(null);
     }
+  };
+
+  const assign = async (item: CatalogItem) => {
+    if (busyId !== null) return;
+    const target = `${code} → ${item.productName} · ${item.variantName}`;
+    // Sin código todavía: se asigna como su código principal. Con código: se elige entre sumar o reemplazar.
+    if (!item.barcode) {
+      const ok = await feedback.confirm({ title: '¿Asignar este código?', description: target, confirmLabel: 'Asignar', variant: 'info' });
+      if (ok) await save(item, 'replace');
+      return;
+    }
+    feedback.info({
+      title: 'Esta variante ya tiene código',
+      description: `${target}\nTiene el código ${item.barcode}${item.barcodes.length ? ` y ${item.barcodes.length} adicional${item.barcodes.length === 1 ? '' : 'es'}` : ''}.\n¿Es el mismo producto con otro empaque o color?`,
+      actions: [
+        { label: 'Agregar como adicional', onPress: () => void save(item, 'extra') },
+        { label: 'Reemplazar el código actual', variant: 'outline', onPress: () => void save(item, 'replace') },
+        { label: 'Cancelar', variant: 'outline' },
+      ],
+    });
   };
 
   return (
@@ -108,7 +122,7 @@ function AssignDrawer({ open, onClose, code, onAssigned }: { open: boolean; onCl
               <View className="flex-1 gap-1">
                 <Text className="text-body-md font-inter-bold text-foreground" numberOfLines={1}>{c.productName}</Text>
                 <Text className="text-body-xs text-muted-foreground" numberOfLines={1}>{c.variantName} · {formatCents(c.priceCents)}</Text>
-                {c.barcode ? <Badge label={`Ya tiene código ${c.barcode}`} tone="warning" /> : <Badge label="Sin código" tone="success" />}
+                {c.barcode ? <Badge label={`Ya tiene código ${c.barcode}${c.barcodes.length ? ` · +${c.barcodes.length}` : ''}`} tone="warning" /> : <Badge label="Sin código" tone="success" />}
               </View>
               {busyId === c.id ? <ActivityIndicator size="small" /> : <Ionicons name="add-circle" size={26} color="#255c4b" />}
             </Pressable>

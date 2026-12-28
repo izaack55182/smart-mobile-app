@@ -35,11 +35,17 @@ type Props = {
 export function CheckoutDrawer({ open, onClose, lines, subtotalCents, onConfirm }: Props) {
   const [rows, setRows] = useState<Row[]>([{ id: 1, method: 'cash', amount: '' }]);
   const [notes, setNotes] = useState('');
+  const [discount, setDiscount] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [nextId, setNextId] = useState(2);
 
+  // El descuento nunca puede igualar o superar el subtotal (el servidor rechaza la venta si lo hace).
+  const typedDiscountCents = pesosToCents(discount);
+  const discountCents = Math.min(typedDiscountCents, Math.max(subtotalCents - 1, 0));
+  const discountCapped = typedDiscountCents > discountCents;
+
   const calc = useMemo(() => {
-    const totalCents = subtotalCents;
+    const totalCents = subtotalCents - discountCents;
     // El dinero recibido se captura siempre; no se rellena solo.
     const amounts = rows.map((r) => pesosToCents(r.amount));
     const paid = amounts.reduce((n, a) => n + a, 0);
@@ -48,7 +54,7 @@ export function CheckoutDrawer({ open, onClose, lines, subtotalCents, onConfirm 
     const missing = Math.max(0, totalCents - paid);
     const changeTooBig = changeCents > cashPaid; // el cambio solo sale del efectivo
     return { totalCents, amounts, paid, changeCents, missing, changeTooBig };
-  }, [rows, subtotalCents]);
+  }, [rows, subtotalCents, discountCents]);
 
   const valid = subtotalCents > 0 && calc.missing === 0 && !calc.changeTooBig && calc.paid > 0;
 
@@ -70,6 +76,7 @@ export function CheckoutDrawer({ open, onClose, lines, subtotalCents, onConfirm 
   const reset = () => {
     setRows([{ id: 1, method: 'cash', amount: '' }]);
     setNotes('');
+    setDiscount('');
     setNextId(2);
   };
 
@@ -80,7 +87,7 @@ export function CheckoutDrawer({ open, onClose, lines, subtotalCents, onConfirm 
       const payments = rows
         .map((r, i) => ({ method: r.method, amountCents: calc.amounts[i] }))
         .filter((p) => p.amountCents > 0);
-      await onConfirm({ payments, discountCents: 0, notes: notes.trim() || undefined, totalCents: calc.totalCents, changeCents: calc.changeCents });
+      await onConfirm({ payments, discountCents, notes: notes.trim() || undefined, totalCents: calc.totalCents, changeCents: calc.changeCents });
       reset();
     } finally {
       setSubmitting(false);
@@ -103,7 +110,22 @@ export function CheckoutDrawer({ open, onClose, lines, subtotalCents, onConfirm 
           ))}
         </View>
 
+        <View className="gap-1.5">
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="text-body-sm font-inter-medium text-foreground">Descuento ($)</Text>
+            <View className="w-36">
+              <NumberInput numberType="currency" value={discount} onChangeValue={setDiscount} placeholder="$0.00" className="h-12 text-right" />
+            </View>
+          </View>
+          {discountCapped ? <Text className="text-right text-body-xs text-amber-700">El descuento no puede igualar el subtotal. Se ajustó a {formatCents(discountCents)}.</Text> : null}
+        </View>
+
         <View className="items-center gap-1">
+          {discountCents > 0 ? (
+            <Text className="text-body-sm text-muted-foreground">
+              Subtotal {formatCents(subtotalCents)} · Descuento −{formatCents(discountCents)}
+            </Text>
+          ) : null}
           <Text className="text-body-sm text-muted-foreground">Total a cobrar</Text>
           <Text className="text-h1 font-inter-bold text-foreground">{formatCents(calc.totalCents)}</Text>
         </View>

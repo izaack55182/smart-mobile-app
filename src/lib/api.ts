@@ -1,4 +1,5 @@
 import { API_URL as BASE_URL } from '@/config/env';
+import { reportServerError } from '@/lib/sentry';
 
 export type ApiUser = { id: number; name: string; username: string };
 
@@ -63,6 +64,8 @@ export async function api<T>(
       e?.details,
     );
     // Token vencido/revocado: cerrar sesion local (no aplica al login fallido).
+    // Los 4xx son respuestas esperadas (validación, permisos); los 5xx son fallos del servidor y se reportan.
+    if (err.status >= 500) reportServerError(err, { method: opts.method ?? 'GET', path, status: err.status, code: err.code });
     if (err.code === 'unauthorized') onUnauthorized?.();
     if (err.status === 403 && path !== '/me') onForbidden?.();
     throw err;

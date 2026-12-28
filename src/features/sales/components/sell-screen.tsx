@@ -1,6 +1,6 @@
 import { ClosedCashNotice } from './closed-cash-notice';
-import { useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, Vibration, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { KeyboardAvoidingView, Pressable, ScrollView, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -9,12 +9,14 @@ import { Text } from '@/components/ui/text';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { ProductImage } from '@/components/ui/product-image';
+import { ProductRow } from '@/components/ui/product-row';
 import { BarcodeScanner } from '@/components/ui/barcode-scanner';
 import { EmptyState } from '@/components/ui/state-view';
 import { useFeedback } from '@/components/feedback/feedback-provider';
 import { useOnline } from '@/hooks/use-online';
 import { useSession } from '@/features/auth/session';
 import { useDebounced } from '@/hooks/use-debounced';
+import { useScanGuard } from '@/hooks/use-scan-guard';
 import { formatCents } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ScreenHeader } from '@/routes/layout/components/screen-header';
@@ -29,7 +31,6 @@ import { syncOutbox } from '../outbox/outbox-sync';
 import { CheckoutDrawer, type CheckoutResult } from './checkout-drawer';
 import { SaleSuccessDrawer, type SaleSuccess } from './sale-success-drawer';
 
-const SAME_CODE_COOLDOWN_MS = 1200;
 
 export function SellScreen() {
   const feedback = useFeedback();
@@ -44,10 +45,10 @@ export function SellScreen() {
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [checkout, setCheckout] = useState(false);
   const [success, setSuccess] = useState<SaleSuccess | null>(null);
-  const last = useRef({ code: '', at: 0 });
+  const scanGuard = useScanGuard();
 
   const results = useCatalog({ search: term, sellable: true });
-  const found = term ? (results.data?.pages.flatMap((p) => p.items) ?? []).slice(0, 8) : [];
+  const found = term ? (results.data?.pages.flatMap((p) => p.items) ?? []).slice(0, 20) : [];
 
   const addItem = useCallback(
     (item: CatalogItem) => {
@@ -59,9 +60,7 @@ export function SellScreen() {
 
   const onScan = async (raw: string) => {
     const code = raw.trim();
-    const now = Date.now();
-    if (!code || (last.current.code === code && now - last.current.at < SAME_CODE_COOLDOWN_MS)) return;
-    last.current = { code, at: now };
+    if (!code || !scanGuard.accept(code)) return;
     const item = await findLocalByCode(code);
     if (!item || item.productStatus !== 'active' || item.status !== 'active') {
       Vibration.vibrate([0, 80, 60, 80]);
@@ -82,6 +81,8 @@ export function SellScreen() {
       await enqueueSale({
         clientEventId,
         occurredAt,
+        userId: user?.id ?? null,
+        userName: user?.name ?? null,
         payload: { items, payments: r.payments, discountCents: r.discountCents, notes: r.notes },
         summary: cart.lines.map((l) => ({ name: l.variantName ? `${l.name} · ${l.variantName}` : l.name, quantity: l.quantity, unitPriceCents: l.unitPriceCents })),
         totalCents: r.totalCents,
@@ -120,6 +121,7 @@ export function SellScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
       <View className="gap-3 px-5 pb-3 pt-2">
         <ScreenHeader title="Vender" right={hasPending ? (
             <Pressable
@@ -171,24 +173,15 @@ export function SellScreen() {
         {term ? (
           found.length ? (
             found.map((item) => (
-              <Pressable
+              <ProductRow
                 key={item.id}
+                item={item}
+                action="add"
                 onPress={() => {
                   addItem(item);
                   setSearch('');
                 }}
-                className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3"
-              >
-                <ProductImage uri={item.imageUrl} size={48} />
-                <View className="flex-1">
-                  <Text className="text-body-md font-inter-semibold text-foreground" numberOfLines={1}>{item.productName}</Text>
-                  <Text className="text-body-xs text-muted-foreground" numberOfLines={1}>
-                    {[item.variantName, item.sku].filter(Boolean).join(' · ')} · Stock {item.stockQuantity}
-                  </Text>
-                </View>
-                <Text className="text-body-md font-inter-bold text-foreground">{formatCents(item.priceCents)}</Text>
-                <Ionicons name="add-circle" size={26} color="#090909" />
-              </Pressable>
+              />
             ))
           ) : (
             <Text className="mt-6 text-center text-body-sm text-muted-foreground">{results.isPending ? 'Buscando…' : 'Sin resultados.'}</Text>
@@ -216,6 +209,7 @@ export function SellScreen() {
 
       <SaleSuccessDrawer sale={success} onClose={() => setSuccess(null)} />
       <CheckoutDrawer open={checkout} onClose={() => setCheckout(false)} lines={cart.lines} subtotalCents={cart.subtotalCents} onConfirm={confirmSale} />
+    </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -227,8 +221,8 @@ function CartRow({ line, onChange, onRemove }: { line: CartLine; onChange: (id: 
       <View className="flex-row gap-3">
         <ProductImage uri={line.imageUrl} size={52} />
         <View className="flex-1">
-          <Text className="text-body-md font-inter-semibold text-foreground" numberOfLines={2}>{line.name}</Text>
-          <Text className="text-body-xs text-muted-foreground" numberOfLines={1}>{[line.variantName, formatCents(line.unitPriceCents)].filter(Boolean).join(' · ')}</Text>
+          <Text className="text-body-md font-inter-semibold text-foreground" numberOfLines={2}>{line.variantName || line.name}</Text>
+          <Text className="text-body-xs text-muted-foreground" numberOfLines={1}>{[line.variantName ? line.name : null, formatCents(line.unitPriceCents)].filter(Boolean).join(' · ')}</Text>
         </View>
         <Pressable onPress={() => onRemove(line.variantId)} hitSlop={8} accessibilityLabel="Quitar del carrito">
           <Ionicons name="trash-outline" size={20} color="#9ca3af" />

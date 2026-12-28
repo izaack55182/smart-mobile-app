@@ -19,13 +19,9 @@ export function LayoutApp() {
       screenOptions={{ headerShown: false }}
     >
       {NAV_ITEMS.map((i) => (
-        <Tabs.Screen
-          key={i.name}
-          name={i.name}
-          options={{
-            href: !i.permission || can(i.permission) ? undefined : null,
-          }}
-        />
+        <Tabs.Protected key={i.name} guard={!i.permission || can(i.permission)}>
+          <Tabs.Screen name={i.name} />
+        </Tabs.Protected>
       ))}
     </Tabs>
   );

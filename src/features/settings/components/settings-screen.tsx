@@ -11,6 +11,7 @@ import { useCatalogSyncState } from '@/features/catalog/sync/sync-state';
 import { refreshCatalog } from '@/features/catalog/sync/refresh-catalog';
 import { useOutbox } from '@/features/sales/hooks/use-outbox';
 import { useOnline } from '@/hooks/use-online';
+import { useAppUpdate } from '../hooks/use-app-update';
 import { formatDateShort } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -33,11 +34,13 @@ type RowProps = {
   onPress?: () => void;
   destructive?: boolean;
   busy?: boolean;
+  /** Punto rojo junto al título (algo pendiente). */
+  alert?: boolean;
   chevron?: boolean;
   last?: boolean;
 };
 
-function Row({ icon, label, hint, value, onPress, destructive, busy, chevron = !!onPress, last }: RowProps) {
+function Row({ icon, label, hint, value, onPress, destructive, busy, alert, chevron = !!onPress, last }: RowProps) {
   const body = (
     <View className={cn('min-h-16 flex-row items-center gap-3 px-4 py-3', !last && 'border-b border-border')}>
       {icon ? (
@@ -46,7 +49,10 @@ function Row({ icon, label, hint, value, onPress, destructive, busy, chevron = !
         </View>
       ) : null}
       <View className="flex-1">
-        <Text className={cn('text-body-md font-inter-medium', destructive ? 'text-destructive' : 'text-foreground')}>{label}</Text>
+        <View className="flex-row items-center gap-2">
+          <Text className={cn('text-body-md font-inter-medium', destructive ? 'text-destructive' : 'text-foreground')}>{label}</Text>
+          {alert ? <View accessibilityLabel="Pendiente" className="size-2.5 rounded-full bg-destructive" /> : null}
+        </View>
         {hint ? <Text className="text-body-xs text-muted-foreground">{hint}</Text> : null}
       </View>
       {value ? <Text className="max-w-[45%] text-body-sm text-muted-foreground" numberOfLines={1}>{value}</Text> : null}
@@ -68,8 +74,10 @@ export function SettingsScreen() {
   const online = useOnline();
   const { syncing, lastSyncAt, offline } = useCatalogSyncState();
   const outbox = useOutbox();
+  const update = useAppUpdate();
   const [showPerms, setShowPerms] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const connected = online && !offline;
   const initial = (user?.name ?? '?').trim().charAt(0).toUpperCase();
 
@@ -100,12 +108,27 @@ export function SettingsScreen() {
     }
   };
 
+  /** Con actualización disponible la instala desde Play dentro de la app; si no hay, vuelve a consultar y avisa. */
+  const handleUpdate = async () => {
+    if (process.env.EXPO_PUBLIC_UPDATE_URL) return openPlayStore();
+    if (!update.available) {
+      setCheckingUpdate(true);
+      const found = await update.check();
+      setCheckingUpdate(false);
+      if (!found) {
+        feedback.info({ title: 'Ya tienes la última versión', description: `Versión ${Constants.expoConfig?.version ?? '—'}. Si acabas de publicar una nueva, Google Play puede tardar unos minutos en ofrecerla.` });
+        return;
+      }
+    }
+    if (!(await update.start())) await openPlayStore();
+  };
+
   const handleSignOut = async () => {
     const waiting = outbox.sales.length;
     const ok = await feedback.confirm({
       title: '¿Cerrar sesión?',
       description: waiting
-        ? `Tienes ${waiting} venta${waiting === 1 ? '' : 's'} sin enviar. Se conservarán en el teléfono, pero conéctate para enviarlas.`
+        ? `Tienes ${waiting} venta${waiting === 1 ? '' : 's'} sin enviar. Se conservarán en el teléfono y solo se enviarán cuando su vendedor vuelva a iniciar sesión.`
         : 'Tendrás que volver a iniciar sesión con conexión para usar la app.',
       confirmLabel: 'Cerrar sesión',
       destructive: true,
@@ -177,8 +200,10 @@ export function SettingsScreen() {
             <Row
               icon="logo-google-playstore"
               label="Actualizar app"
-              hint={`${process.env.EXPO_PUBLIC_UPDATE_URL ? 'Descargar la última versión' : 'Buscar en Google Play'} · versión ${Constants.expoConfig?.version ?? '—'}`}
-              onPress={() => void openPlayStore()}
+              hint={`${update.available ? 'Actualización disponible' : process.env.EXPO_PUBLIC_UPDATE_URL ? 'Descargar la última versión' : 'Buscar en Google Play'} · versión ${Constants.expoConfig?.version ?? '—'}`}
+              alert={update.available}
+              busy={checkingUpdate}
+              onPress={() => void handleUpdate()}
               last
             />
           ) : null}

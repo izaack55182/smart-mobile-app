@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -92,6 +92,7 @@ export function InventoryScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
       <View className="gap-3 px-5 pb-3 pt-2">
         <ScreenHeader title="Inventario" right={canRegister ? (
             <Pressable
@@ -126,6 +127,7 @@ export function InventoryScreen() {
         emptyTitle="Sin movimientos"
         emptyDescription="No hay movimientos de inventario con estos filtros."
       />
+    </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

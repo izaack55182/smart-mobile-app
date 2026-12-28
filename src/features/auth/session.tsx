@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { AppState } from 'react-native';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { setCurrentUserId } from '@/lib/current-user';
 import { queryClient } from '@/lib/query-client';
 import { type ApiUser, api, ApiError, setForbiddenHandler, setToken, setUnauthorizedHandler } from '@/lib/api';
 
@@ -36,7 +37,12 @@ const Ctx = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Session['status']>('loading');
-  const [user, setUser] = useState<ApiUser | null>(null);
+  const [user, setUserState] = useState<ApiUser | null>(null);
+  // Se actualiza en el momento (no en un efecto): la cola de ventas lo lee en cuanto se monta la app.
+  const setUser = useCallback((u: ApiUser | null) => {
+    setCurrentUserId(u?.id ?? null);
+    setUserState(u);
+  }, []);
   const [permissions, setPermissions] = useState<string[]>([]);
   const permissionsRef = useRef<string[]>([]);
 
@@ -48,7 +54,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus('signedOut');
     await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
     await SecureStore.deleteItemAsync(PROFILE_KEY).catch(() => {});
-  }, []);
+  }, [setUser]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => void clear());
@@ -60,20 +66,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const me = await api<MeResponse>('/me');
       setUser(me.user);
-      // Si cambiaron los permisos, lo que ya está en caché (ventas, reportes, caja) se pidió con otros permisos: se vuelve a pedir
-      // de inmediato para que no se vea información del permiso anterior durante el tiempo de vigencia de la caché.
+      // Si cambiaron los permisos, lo que ya está en caché (ventas, reportes, caja) se pidió con otros permisos: se borra
+      // y se vuelve a pedir. Invalidar no basta: si el servidor responde 403, los datos anteriores seguirían en pantalla.
       const before = permissionsRef.current;
       const changed = before.length !== me.permissions.length || me.permissions.some((p) => !before.includes(p));
       permissionsRef.current = me.permissions;
       setPermissions(me.permissions);
-      if (changed) void queryClient.invalidateQueries();
+      if (changed) void queryClient.resetQueries();
       void saveProfile(me);
       return true;
     } catch {
       /* sin red o sesión inválida: lo maneja el cliente HTTP */
       return false;
     }
-  }, []);
+  }, [setUser]);
 
   useEffect(() => {
     if (status !== 'signedIn') return;
@@ -107,6 +113,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const cached = await loadProfile();
           if (cached) {
             setUser(cached.user);
+            permissionsRef.current = cached.permissions;
             setPermissions(cached.permissions);
           }
           setStatus('signedIn');
@@ -115,7 +122,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
       }
     })();
-  }, [clear]);
+  }, [clear, setUser]);
 
   const signIn: Session['signIn'] = async (username, password, deviceName) => {
     const res = await api<LoginResponse>('/auth/login', {

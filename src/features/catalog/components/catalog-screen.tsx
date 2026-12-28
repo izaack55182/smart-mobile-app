@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Vibration, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
@@ -8,16 +8,17 @@ import { Input } from '@/components/ui/input';
 import { ProductImage } from '@/components/ui/product-image';
 import { BarcodeScanner } from '@/components/ui/barcode-scanner';
 import { useDebounced } from '@/hooks/use-debounced';
+import { useScanGuard } from '@/hooks/use-scan-guard';
 import { formatCents } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ScreenHeader } from '@/routes/layout/components/screen-header';
 import { findLocalByCode, findLocalById } from '../db/catalog-store';
+import { ProductRow } from '@/components/ui/product-row';
 import { UnknownCodeCard } from './unknown-code-card';
 import { useCatalog } from '../hooks/use-catalog';
 import { refreshCatalog } from '../sync/refresh-catalog';
 import type { CatalogItem } from '../types';
 
-const SAME_CODE_COOLDOWN_MS = 1200;
 const MAX_RESULTS = 10;
 const MAX_RECENT = 6;
 
@@ -29,7 +30,7 @@ export function CatalogScreen() {
   const [selected, setSelected] = useState<CatalogItem | null>(null);
   const [recent, setRecent] = useState<CatalogItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const last = useRef({ code: '', at: 0 });
+  const scanGuard = useScanGuard();
 
   // Al volver de editar una variante, la tarjeta muestra los datos ya guardados.
   const selectedId = selected?.id;
@@ -53,9 +54,7 @@ export function CatalogScreen() {
 
   const onScan = async (raw: string) => {
     const code = raw.trim();
-    const now = Date.now();
-    if (!code || (last.current.code === code && now - last.current.at < SAME_CODE_COOLDOWN_MS)) return;
-    last.current = { code, at: now };
+    if (!code || !scanGuard.accept(code)) return;
     const item = await findLocalByCode(code);
     if (!item) {
       Vibration.vibrate([0, 80, 60, 80]);
@@ -69,8 +68,16 @@ export function CatalogScreen() {
     show(item);
   };
 
+  /** Vuelve a la pantalla inicial: sin texto, sin precio abierto y sin aviso de código desconocido. */
+  const clearSearch = () => {
+    setSearch('');
+    setSelected(null);
+    setUnknownCode(null);
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
       <View className="gap-3 px-5 pb-3 pt-2">
         <ScreenHeader title="Consultar precio" />
         <View className="flex-row items-center gap-2">
@@ -85,7 +92,19 @@ export function CatalogScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="search"
+              className={search || selected ? 'pr-12' : undefined}
             />
+            {search || selected ? (
+              <Pressable
+                onPress={clearSearch}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Limpiar búsqueda"
+                className="absolute right-3 top-0 h-full justify-center"
+              >
+                <Ionicons name="close-circle" size={22} color="#717171" />
+              </Pressable>
+            ) : null}
           </View>
           <Pressable
             onPress={() => {
@@ -131,7 +150,7 @@ export function CatalogScreen() {
       >
         {term ? (
           found.length ? (
-            found.map((item) => <ResultRow key={item.id} item={item} onPress={() => { show(item); setSearch(''); }} />)
+            found.map((item) => <ProductRow key={item.id} item={item} onPress={() => { show(item); setSearch(''); }} />)
           ) : results.isPending ? (
             <ActivityIndicator className="mt-10" />
           ) : (
@@ -166,39 +185,28 @@ export function CatalogScreen() {
               </Pressable>
             </View>
             {recent.filter((r) => r.id !== selected?.id).map((item) => (
-              <ResultRow key={item.id} item={item} onPress={() => show(item)} />
+              <ProductRow key={item.id} item={item} onPress={() => show(item)} />
             ))}
           </View>
         ) : null}
 
       </ScrollView>
+    </KeyboardAvoidingView>
     </SafeAreaView>
-  );
-}
-
-function ResultRow({ item, onPress }: { item: CatalogItem; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-3" accessibilityRole="button">
-      <ProductImage uri={item.imageUrl} size={48} />
-      <View className="flex-1">
-        <Text className="text-body-md font-inter-semibold text-foreground" numberOfLines={1}>{item.productName}</Text>
-        <Text className="text-body-xs text-muted-foreground" numberOfLines={1}>{[item.variantName, item.sku].filter(Boolean).join(' · ')}</Text>
-      </View>
-      <Text className="text-body-md font-inter-bold text-foreground">{formatCents(item.priceCents)}</Text>
-    </Pressable>
   );
 }
 
 function PriceCard({ item }: { item: CatalogItem }) {
   const outOfStock = item.stockQuantity <= 0;
   const unavailable = item.productStatus !== 'active' || item.status !== 'active';
+  // Producto, marca y categoría a veces se llaman igual: no se repiten.
+  const context = [...new Set([item.variantName ? item.productName : null, item.brand, item.categoryName].filter(Boolean))].join(' · ');
   return (
-    <View className="items-center gap-3 rounded-3xl border border-border bg-card p-5">
-      <ProductImage uri={item.imageUrl} size={140} className="rounded-2xl" />
-      <View className="items-center gap-0.5">
-        <Text className="text-center text-body-lg font-inter-semibold text-foreground">{item.productName}</Text>
-        {item.variantName ? <Text className="text-body-md text-muted-foreground">{item.variantName}</Text> : null}
-        <Text className="text-body-xs text-muted-foreground">{[item.brand, item.categoryName].filter(Boolean).join(' · ')}</Text>
+    <View className="items-center gap-4 rounded-3xl border border-border bg-card p-5">
+      <ProductImage uri={item.imageUrl} size={240} className="rounded-2xl" />
+      <View className="items-center gap-1">
+        <Text className="text-center text-h4 font-inter-bold text-foreground">{item.variantName || item.productName}</Text>
+        <Text className="text-center text-body-sm text-muted-foreground">{context}</Text>
       </View>
       <View className="items-center">
         <Text className="text-[44px] font-inter-bold leading-[52px] text-foreground">{formatCents(item.priceCents)}</Text>
@@ -210,7 +218,19 @@ function PriceCard({ item }: { item: CatalogItem }) {
         </Text>
       </View>
       {unavailable ? <Text className="text-body-xs font-inter-medium text-amber-700">No disponible para venta</Text> : null}
-      <Text className="text-body-xs text-muted-foreground">{[item.sku && `SKU ${item.sku}`, item.barcode].filter(Boolean).join(' · ') || 'Sin SKU ni código'}</Text>
+      <View className="w-full gap-2 border-t border-border pt-4">
+        <DetailRow label="SKU" value={item.sku} />
+        <DetailRow label="Código de barras" value={item.barcode} />
+      </View>
+    </View>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string | null }) {
+  return (
+    <View className="flex-row items-center justify-between gap-3">
+      <Text className="text-body-sm text-muted-foreground">{label}</Text>
+      <Text className="shrink text-body-sm font-inter-medium text-foreground" selectable>{value || '—'}</Text>
     </View>
   );
 }

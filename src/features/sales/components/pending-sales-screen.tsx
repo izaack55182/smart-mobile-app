@@ -7,6 +7,7 @@ import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/state-view';
 import { useFeedback } from '@/components/feedback/feedback-provider';
+import { useSession } from '@/features/auth/session';
 import { formatCents, formatDateShort } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useOutbox } from '../hooks/use-outbox';
@@ -18,6 +19,8 @@ import type { OutboxSale } from '../types';
 export function PendingSalesScreen() {
   const feedback = useFeedback();
   const { sales, isLoading } = useOutbox();
+  const { user } = useSession();
+  const fromOther = (s: OutboxSale) => s.userId !== null && s.userId !== user?.id;
   const [retrying, setRetrying] = useState(false);
 
   const retry = async () => {
@@ -25,6 +28,7 @@ export function PendingSalesScreen() {
     try {
       const o = await syncOutbox();
       if (o.offline) feedback.alert({ title: 'Sin conexión', description: 'Las ventas siguen guardadas en el teléfono. Se enviarán cuando haya red.' });
+      else if (o.error) feedback.error({ title: 'No se pudieron enviar', description: o.error });
       else if (o.applied) feedback.success({ title: 'Ventas enviadas', description: `${o.applied} registrada${o.applied === 1 ? '' : 's'}${o.rejected ? ` · ${o.rejected} rechazada${o.rejected === 1 ? '' : 's'}` : ''}.` });
     } finally {
       setRetrying(false);
@@ -68,18 +72,24 @@ export function PendingSalesScreen() {
                   <Text key={i} className="text-body-sm text-foreground" numberOfLines={1}>{it.quantity} × {it.name}</Text>
                 ))}
                 <Text className="text-body-lg font-inter-bold text-foreground">{formatCents(s.totalCents)}</Text>
+                {fromOther(s) && !rejected ? (
+                  <Text className="text-body-xs text-amber-700">Venta de {s.userName ?? 'otro usuario'}: se enviará cuando inicie sesión en este teléfono.</Text>
+                ) : null}
                 {rejected ? (
                   <>
                     <Text className="text-body-xs text-destructive">{s.errorMessage}</Text>
                     <Button label="Descartar" variant="outline" onPress={() => void discard(s)} />
                   </>
-                ) : s.attempts > 0 ? (
-                  <Text className="text-body-xs text-muted-foreground">Intentos de envío: {s.attempts}</Text>
+                ) : s.attempts > 0 && !fromOther(s) ? (
+                  <View className="gap-0.5">
+                    {s.errorMessage ? <Text className="text-body-xs font-inter-medium text-amber-700">No se envió: {s.errorMessage}</Text> : null}
+                    <Text className="text-body-xs text-muted-foreground">Intentos de envío: {s.attempts}</Text>
+                  </View>
                 ) : null}
               </View>
             );
           })}
-          {sales.some((s) => s.status === 'pending') ? <Button label={retrying ? 'Enviando…' : 'Reintentar ahora'} disabled={retrying} onPress={() => void retry()} /> : null}
+          {sales.some((s) => s.status === 'pending' && !fromOther(s)) ? <Button label={retrying ? 'Enviando…' : 'Reintentar ahora'} disabled={retrying} onPress={() => void retry()} /> : null}
         </ScrollView>
       )}
     </SafeAreaView>

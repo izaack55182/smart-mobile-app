@@ -18,6 +18,14 @@ export const createVariant = (productId: number, input: NewVariantInput, idempot
 export const setVariantBarcode = (variantId: number, barcode: string | null) =>
   api<{ id: number; barcode: string | null }>(`/variants/${variantId}/barcode`, { method: 'PUT', body: { barcode } });
 
+/** POST /variants/:id/barcodes: agrega un código ADICIONAL (el mismo producto con otro empaque o color). `409 barcode_in_use` si lo usa otra variante. */
+export const addVariantBarcode = (variantId: number, barcode: string) =>
+  api<{ id: number; barcode: string | null; barcodes: string[] }>(`/variants/${variantId}/barcodes`, { method: 'POST', body: { barcode } });
+
+/** DELETE /variants/:id/barcodes: quita un código adicional. */
+export const removeVariantBarcode = (variantId: number, barcode: string) =>
+  api<{ id: number; barcode: string | null; barcodes: string[] }>(`/variants/${variantId}/barcodes`, { method: 'DELETE', body: { barcode } });
+
 type UploadTicket = { uploadUrl: string; method: string; headers: Record<string, string>; key: string; publicUrl: string; expiresInSeconds: number };
 
 export type LocalPhoto = { uri: string; mimeType?: string | null; fileName?: string | null; fileSize?: number | null };
